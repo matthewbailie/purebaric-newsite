@@ -105,7 +105,7 @@
   function contactDetailLink(text, href) {
     const shown = escapeHtml(text);
     if (!href) return shown;
-    return '<a href="' + escapeHtml(href) + '">' + shown + '</a>';
+    return '<a class="contacts-link" href="' + escapeHtml(href) + '">' + shown + '</a>';
   }
 
   // Read-only Leads table HTML (contact-form submissions). Empty list, missing
@@ -114,7 +114,7 @@
   // (see test/admin-contacts.test.js).
   function formatContactList(contacts) {
     const rows = Array.isArray(contacts) ? contacts.filter((c) => c && typeof c === 'object') : [];
-    if (!rows.length) return '<div class="empty-state">No leads yet.</div>';
+    if (!rows.length) return '<div class="empty-state">No contact-form leads yet.</div>';
     const body = rows.map((c) => {
       const email = String(c.email || '').trim();
       const phone = String(c.phone || '').trim();
@@ -124,13 +124,13 @@
       const topic = c.topic ? `<div class="renter-line">${escapeHtml(c.topic)}</div>` : '';
       const badge = c.internal ? ' <span class="pill" style="background:#e6dccd;color:#2b2320;font-size:0.65rem;">Internal / TEST</span>' : '';
       return `<tr>
-        <td style="white-space:nowrap">${escapeHtml(formatContactSubmitted(c.createdAt))}</td>
+        <td class="contacts-received">${escapeHtml(formatContactSubmitted(c.createdAt))}</td>
         <td><strong>${escapeHtml(c.name)}</strong>${badge}${topic}<div class="renter-line">${parts.join(' · ')}</div></td>
         <td style="max-width:420px;white-space:pre-wrap;">${escapeHtml(c.message)}</td>
         <td>${escapeHtml(c.sourcePage)}</td>
       </tr>`;
     }).join('');
-    return `<div class="table-wrap"><table class="data-table"><thead><tr><th>Received</th><th>Contact</th><th>Message</th><th>Source page</th></tr></thead><tbody>${body}</tbody></table></div>`;
+    return `<div class="table-wrap contacts-list"><table class="data-table"><thead><tr><th>Received</th><th>Contact</th><th>Message</th><th>Source page</th></tr></thead><tbody>${body}</tbody></table></div>`;
   }
 
 

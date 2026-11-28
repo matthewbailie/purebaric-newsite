@@ -149,9 +149,8 @@ test("formatContactSubmitted: America/Denver, and empty when the timestamp is mi
 test("formatContactList: empty state", () => {
   const html = formatContactList([]);
   assert.match(html, /empty-state/);
-  assert.match(html, /No leads yet\./);
+  assert.match(html, /No contact-form leads yet\./);
   assert.doesNotMatch(html, /No contact messages yet/);
-  assert.doesNotMatch(html, /No contact-form leads yet/);
   assert.doesNotMatch(html, /<table/);
 });
 
@@ -208,9 +207,10 @@ test("formatContactList: valid email and phone become mailto and tel links; visi
     createdAt: "2026-11-20T18:00:00.000Z",
     sourcePage: "/pricing",
   }]);
-  assert.match(html, /<a href="mailto:jordan@example.com">jordan@example.com<\/a>/);
-  assert.match(html, /<a href="tel:8015550100">801-555-0100<\/a>/);
-  assert.match(html, /white-space:nowrap/);
+  assert.match(html, /<a class="contacts-link" href="mailto:jordan@example.com">jordan@example.com<\/a>/);
+  assert.match(html, /<a class="contacts-link" href="tel:8015550100">801-555-0100<\/a>/);
+  assert.match(html, /class="contacts-received"/);
+  assert.doesNotMatch(html, /style="white-space:nowrap"/);
 });
 
 test("formatContactList: invalid email or phone stays plain escaped text, with no href", () => {
@@ -258,6 +258,9 @@ test("admin Leads labels: nav and heading read Leads, empty state is exact, no h
   assert.doesNotMatch(panel, /Contacts/);
   assert.doesNotMatch(panel, /<p /);
   assert.doesNotMatch(panel, /renter-line/);
+  assert.match(html, /@media \(min-width: 640px\)/);
+  assert.match(html, /a\.contacts-link/);
+  assert.match(html, /text-decoration: underline/);
 });
 
 test("formatContactList: missing fields do not throw and leave empty cells", () => {

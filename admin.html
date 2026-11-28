@@ -126,6 +126,23 @@ if (location.hostname === 'localhost' || location.hostname === '127.0.0.1') { tr
   .data-table tr.row-link { cursor: pointer; }
   .data-table tr.row-link:hover td, .data-table tr.row-link:focus-visible td { background: var(--cream-warm); }
   .data-table tr.row-link:focus-visible { outline: 2px solid var(--terracotta); outline-offset: -2px; }
+  /* Leads list: nowrap the received time only from 640px up, so the date can
+     wrap on a phone and the Contact column is not squeezed. mailto/tel links
+     are underlined by default and use terracotta-deep on cream (5.25:1). */
+  @media (min-width: 640px) {
+    .contacts-list td.contacts-received { white-space: nowrap; }
+  }
+  .contacts-list a.contacts-link {
+    color: var(--terracotta-deep, #8f5538);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+  .contacts-list a.contacts-link:focus-visible {
+    outline: 2px solid var(--terracotta-deep, #8f5538);
+    outline-offset: 2px;
+    border-radius: 2px;
+    box-shadow: var(--focus-ring);
+  }
   .pill { display: inline-block; padding: 0.15rem 0.55rem; border-radius: 999px; font-size: 0.72rem; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; }
   .pill-active   { background: #dbeacd; color: #3d5a26; }
   .pill-available { background: #dbeacd; color: #3d5a26; }

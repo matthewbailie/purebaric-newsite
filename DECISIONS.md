@@ -309,7 +309,7 @@
 
 ## 2026-11-28 Rename the admin Contacts list to Leads
 
-**Decision:** The read-only admin list of contact-form submissions is labelled **Leads** (nav, heading, and the top-bar title taken from the nav). The empty state is exactly "No leads yet." Column headers (Received, Contact, Message, Source page) and the Internal / TEST mark are unchanged. There is no helper line under the title. Internal ids and `GET /api/admin/contacts` stay as they are. Email and phone in the list are mailto: / tel: links when the value is valid, otherwise plain escaped text.
+**Decision:** The read-only admin list of contact-form submissions is labelled **Leads** (nav, heading, and the top-bar title taken from the nav). The empty state is exactly "No contact-form leads yet." Column headers (Received, Contact, Message, Source page) and the Internal / TEST mark are unchanged. There is no helper line under the title. Internal ids and `GET /api/admin/contacts` stay as they are. Email and phone in the list are mailto: / tel: links when the value is valid, otherwise plain escaped text.
 **Context:** Matthew, in his own words on Nov 28 at 8:45 AM MT (relayed by UX): these are people who have reached out and have not converted yet; "Contacts" is for historical renters. Proof-reader pre-signed the labels with the empty-state wording "No leads yet."
-**Alternatives considered:** "No contact-form leads yet." was proposed, then dropped by the Proof-reader because the heading is already Leads and off-form leads may be added later. A helper line under the title was declined by the Proof-reader.
+**Alternatives considered:** The Proof-reader adopted "No contact-form leads yet." for the form-only scope of this list. It goes back to "No leads yet." when off-form leads are added. A helper line under the title was declined by the Proof-reader.
 **Status:** Proposed (PR #43). Proof-reader will reconfirm on the new head.
