@@ -149,7 +149,9 @@ test("formatContactSubmitted: America/Denver, and empty when the timestamp is mi
 test("formatContactList: empty state", () => {
   const html = formatContactList([]);
   assert.match(html, /empty-state/);
-  assert.match(html, /No contact messages yet\./);
+  assert.match(html, /No leads yet\./);
+  assert.doesNotMatch(html, /No contact messages yet/);
+  assert.doesNotMatch(html, /No contact-form leads yet/);
   assert.doesNotMatch(html, /<table/);
 });
 
@@ -194,6 +196,68 @@ test("formatContactList: escapes name and message, omits phone when absent, show
   assert.match(html, />Contact</);
   assert.match(html, />Message</);
   assert.equal(escapeHtml(`<a href="x">`), "&lt;a href=&quot;x&quot;&gt;");
+});
+
+test("formatContactList: valid email and phone become mailto and tel links; visible text is unchanged", () => {
+  const html = formatContactList([{
+    id: "c-phone",
+    name: "Jordan Lee",
+    email: "jordan@example.com",
+    phone: "801-555-0100",
+    message: "Do you deliver to Provo?",
+    createdAt: "2026-11-20T18:00:00.000Z",
+    sourcePage: "/pricing",
+  }]);
+  assert.match(html, /<a href="mailto:jordan@example.com">jordan@example.com<\/a>/);
+  assert.match(html, /<a href="tel:8015550100">801-555-0100<\/a>/);
+  assert.match(html, /white-space:nowrap/);
+});
+
+test("formatContactList: invalid email or phone stays plain escaped text, with no href", () => {
+  const html = formatContactList([{
+    id: "c-bad",
+    name: "Sam",
+    email: 'javascript:alert(1)@evil.com',
+    phone: 'javascript:alert(1)',
+    message: "Hi",
+    createdAt: "2026-11-20T18:00:00.000Z",
+  }]);
+  assert.doesNotMatch(html, /href\s*=/i);
+  assert.doesNotMatch(html, /mailto:/i);
+  assert.doesNotMatch(html, /tel:/i);
+  assert.match(html, /javascript:alert\(1\)@evil.com/);
+  assert.match(html, /javascript:alert\(1\)/);
+});
+
+test("formatContactList: quote or javascript: in email or phone cannot inject an href", () => {
+  const html = formatContactList([{
+    id: "c-inj",
+    name: "Pat",
+    email: 'foo@bar.com" onclick="alert(1)',
+    phone: '+18015550100" onclick="alert(1)',
+    message: "Hi",
+    createdAt: "2026-11-20T18:00:00.000Z",
+  }]);
+  assert.doesNotMatch(html, /href\s*=/i);
+  assert.doesNotMatch(html, /mailto:/i);
+  assert.doesNotMatch(html, /tel:/i);
+  assert.doesNotMatch(html, /onclick="/);
+  assert.match(html, /foo@bar.com&quot; onclick=&quot;alert\(1\)/);
+  assert.match(html, /\+18015550100&quot; onclick=&quot;alert\(1\)/);
+});
+
+test("admin Leads labels: nav and heading read Leads, empty state is exact, no helper line", () => {
+  const { readFileSync } = require("node:fs");
+  const { join } = require("node:path");
+  const html = readFileSync(join(__dirname, "..", "admin.html"), "utf8");
+  assert.match(html, /data-tab="contacts">Leads<\/button>/);
+  assert.match(html, /data-panel="contacts"/);
+  const start = html.indexOf('data-panel="contacts"');
+  const panel = html.slice(start, html.indexOf("</section>", start) + 10);
+  assert.match(panel, /<h2>Leads<\/h2>/);
+  assert.doesNotMatch(panel, /Contacts/);
+  assert.doesNotMatch(panel, /<p /);
+  assert.doesNotMatch(panel, /renter-line/);
 });
 
 test("formatContactList: missing fields do not throw and leave empty cells", () => {

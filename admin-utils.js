@@ -83,20 +83,49 @@
     }) + ' MT';
   }
 
-  // Read-only Contacts table HTML. Empty list, missing fields, omitted phone,
-  // Internal / TEST mark, and escaping of name, email, message and source page
-  // are all handled here (see test/admin-contacts.test.js).
+  // A mailto href only when the value looks like a single email. encodeURI
+  // after that check; anything else is shown as plain escaped text, no link.
+  function contactMailtoHref(email) {
+    const e = String(email || '').trim();
+    if (!/^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/.test(e)) return '';
+    return 'mailto:' + encodeURI(e);
+  }
+
+  // A tel href keeps only digits and a single leading +. Invalid values are
+  // shown as plain escaped text, with no link.
+  function contactTelHref(phone) {
+    const raw = String(phone || '').trim();
+    if (!raw) return '';
+    if (/[^0-9+()\s.-]/.test(raw)) return '';
+    const tel = raw.replace(/[^\d+]/g, '');
+    if (!/^\+?\d{7,15}$/.test(tel)) return '';
+    return 'tel:' + tel;
+  }
+
+  function contactDetailLink(text, href) {
+    const shown = escapeHtml(text);
+    if (!href) return shown;
+    return '<a href="' + escapeHtml(href) + '">' + shown + '</a>';
+  }
+
+  // Read-only Leads table HTML (contact-form submissions). Empty list, missing
+  // fields, omitted phone, Internal / TEST mark, mailto/tel links, and escaping
+  // of name, email, message and source page are all handled here
+  // (see test/admin-contacts.test.js).
   function formatContactList(contacts) {
     const rows = Array.isArray(contacts) ? contacts.filter((c) => c && typeof c === 'object') : [];
-    if (!rows.length) return '<div class="empty-state">No contact messages yet.</div>';
+    if (!rows.length) return '<div class="empty-state">No leads yet.</div>';
     const body = rows.map((c) => {
+      const email = String(c.email || '').trim();
       const phone = String(c.phone || '').trim();
-      const contactLine = [c.email, phone].filter(Boolean).map(escapeHtml).join(' · ');
+      const parts = [];
+      if (email) parts.push(contactDetailLink(email, contactMailtoHref(email)));
+      if (phone) parts.push(contactDetailLink(phone, contactTelHref(phone)));
       const topic = c.topic ? `<div class="renter-line">${escapeHtml(c.topic)}</div>` : '';
       const badge = c.internal ? ' <span class="pill" style="background:#e6dccd;color:#2b2320;font-size:0.65rem;">Internal / TEST</span>' : '';
       return `<tr>
-        <td>${escapeHtml(formatContactSubmitted(c.createdAt))}</td>
-        <td><strong>${escapeHtml(c.name)}</strong>${badge}${topic}<div class="renter-line">${contactLine}</div></td>
+        <td style="white-space:nowrap">${escapeHtml(formatContactSubmitted(c.createdAt))}</td>
+        <td><strong>${escapeHtml(c.name)}</strong>${badge}${topic}<div class="renter-line">${parts.join(' · ')}</div></td>
         <td style="max-width:420px;white-space:pre-wrap;">${escapeHtml(c.message)}</td>
         <td>${escapeHtml(c.sourcePage)}</td>
       </tr>`;
@@ -104,5 +133,5 @@
     return `<div class="table-wrap"><table class="data-table"><thead><tr><th>Received</th><th>Contact</th><th>Message</th><th>Source page</th></tr></thead><tbody>${body}</tbody></table></div>`;
   }
 
-  return { matchesSearch, orderByKeys, customerKey, findCustomerFor, escapeHtml, formatContactSubmitted, formatContactList };
+  return { matchesSearch, orderByKeys, customerKey, findCustomerFor, escapeHtml, formatContactSubmitted, formatContactList, contactMailtoHref, contactTelHref };
 });
