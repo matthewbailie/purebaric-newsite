@@ -414,6 +414,7 @@ if (location.hostname === 'localhost' || location.hostname === '127.0.0.1') { tr
       <button class="tab-btn" data-tab="chambers">Chambers</button>
       <button class="tab-btn" data-tab="customers">Customers</button>
       <button class="tab-btn" data-tab="waitlist">Waitlist</button>
+      <button class="tab-btn" data-tab="contacts">Contacts</button>
       <button class="tab-btn" data-tab="reviews">Reviews</button>
       <button class="tab-btn" data-tab="pricing">Pricing &amp; Payments</button>
       <button class="tab-btn" data-tab="servicearea">Service Area</button>
@@ -956,6 +957,14 @@ The Purebaric team</textarea></div>
         </div>
       </div>
       <div id="reviewsList"></div>
+    </section>
+
+    <!-- ───── Contacts ───── -->
+    <section class="tab-panel" data-panel="contacts">
+      <div class="panel-actions">
+        <h2>Contacts</h2>
+      </div>
+      <div id="contactsList"></div>
     </section>
 
     <!-- ───── Pricing ───── -->
@@ -1770,6 +1779,7 @@ The Purebaric team</textarea></div>
   let _bookings = [];
   let _customers = [];
   let _reviews = [];
+  let _contacts = [];
   let _pricing = {};
   const PRICING_FALLBACK = Object.assign({}, PB_PRICING_DEFAULTS.months);
 
@@ -1835,6 +1845,7 @@ The Purebaric team</textarea></div>
       notifications: () => Promise.all([loadNotifications(), loadTwilioConfig()]),
       outreach: () => Promise.all([loadOutreach(), loadRoutes(false).catch(() => {})]),
       analytics: () => loadAnalyticsSub(),
+      contacts: () => loadContacts(),
     };
     const loader = loaders[tab];
     if (!loader || (!force && _tabDataLoaded.has(tab))) return;
@@ -4723,6 +4734,16 @@ The Purebaric team</textarea></div>
   }
 
   // ─── Reviews ───
+  async function loadContacts() {
+    const data = await api('/api/admin/contacts');
+    _contacts = data.contacts || [];
+    renderContacts();
+  }
+  function renderContacts() {
+    const list = document.getElementById('contactsList');
+    list.innerHTML = window.PurebaricAdminUtils.formatContactList(_contacts);
+  }
+
   async function loadReviews() {
     const status = document.getElementById('reviewStatusFilter').value;
     const qs = status ? `?status=${status}` : '';

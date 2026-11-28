@@ -62,5 +62,47 @@
     if (digits) { const d = all.find(c => c.phoneDigits === digits); if (d) return d; }
     return null;
   }
-  return { matchesSearch, orderByKeys, customerKey, findCustomerFor };
+  // Same escaping as the inline escape() in admin.html: user-supplied contact
+  // names and messages are untrusted and must never be written raw into HTML.
+  function escapeHtml(s) {
+    return String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]));
+  }
+
+  // Submitted time in America/Denver, e.g. "Nov 24, 2026, 11:26 AM MT".
+  function formatContactSubmitted(iso) {
+    if (!iso) return '';
+    const t = Date.parse(iso);
+    if (Number.isNaN(t)) return '';
+    return new Date(t).toLocaleString('en-US', {
+      timeZone: 'America/Denver',
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit',
+    }) + ' MT';
+  }
+
+  // Read-only Contacts table HTML. Empty list, missing fields, omitted phone,
+  // Internal / TEST mark, and escaping of name, email, message and source page
+  // are all handled here (see test/admin-contacts.test.js).
+  function formatContactList(contacts) {
+    const rows = Array.isArray(contacts) ? contacts.filter((c) => c && typeof c === 'object') : [];
+    if (!rows.length) return '<div class="empty-state">No contact messages yet.</div>';
+    const body = rows.map((c) => {
+      const phone = String(c.phone || '').trim();
+      const contactLine = [c.email, phone].filter(Boolean).map(escapeHtml).join(' · ');
+      const topic = c.topic ? `<div class="renter-line">${escapeHtml(c.topic)}</div>` : '';
+      const badge = c.internal ? ' <span class="pill" style="background:#e6dccd;color:#2b2320;font-size:0.65rem;">Internal / TEST</span>' : '';
+      return `<tr>
+        <td>${escapeHtml(formatContactSubmitted(c.createdAt))}</td>
+        <td><strong>${escapeHtml(c.name)}</strong>${badge}${topic}<div class="renter-line">${contactLine}</div></td>
+        <td style="max-width:420px;white-space:pre-wrap;">${escapeHtml(c.message)}</td>
+        <td>${escapeHtml(c.sourcePage)}</td>
+      </tr>`;
+    }).join('');
+    return `<div class="table-wrap"><table class="data-table"><thead><tr><th>Received</th><th>Contact</th><th>Message</th><th>Source page</th></tr></thead><tbody>${body}</tbody></table></div>`;
+  }
+
+  return { matchesSearch, orderByKeys, customerKey, findCustomerFor, escapeHtml, formatContactSubmitted, formatContactList };
 });

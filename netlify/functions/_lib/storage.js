@@ -346,8 +346,8 @@ async function createContactMessage(data) {
 }
 
 async function listContactMessages() {
-  const all = await listAll(STORES.contacts);
-  return all.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const all = (await listAll(STORES.contacts)).filter((r) => r && typeof r === "object");
+  return all.sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
 }
 
 // ───────── Bookings ─────────
