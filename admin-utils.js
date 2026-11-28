@@ -62,6 +62,77 @@
     if (digits) { const d = all.find(c => c.phoneDigits === digits); if (d) return d; }
     return null;
   }
+  // Same escaping as the inline escape() in admin.html: user-supplied contact
+  // names and messages are untrusted and must never be written raw into HTML.
+  function escapeHtml(s) {
+    return String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]));
+  }
+
+  // Submitted time in America/Denver, e.g. "Nov 24, 2026, 11:26 AM MT".
+  function formatContactSubmitted(iso) {
+    if (!iso) return '';
+    const t = Date.parse(iso);
+    if (Number.isNaN(t)) return '';
+    return new Date(t).toLocaleString('en-US', {
+      timeZone: 'America/Denver',
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit',
+    }) + ' MT';
+  }
+
+  // A mailto href only when the value looks like a single email. encodeURI
+  // after that check; anything else is shown as plain escaped text, no link.
+  function contactMailtoHref(email) {
+    const e = String(email || '').trim();
+    if (!/^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/.test(e)) return '';
+    return 'mailto:' + encodeURI(e);
+  }
+
+  // A tel href keeps only digits and a single leading +. Invalid values are
+  // shown as plain escaped text, with no link.
+  function contactTelHref(phone) {
+    const raw = String(phone || '').trim();
+    if (!raw) return '';
+    if (/[^0-9+()\s.-]/.test(raw)) return '';
+    const tel = raw.replace(/[^\d+]/g, '');
+    if (!/^\+?\d{7,15}$/.test(tel)) return '';
+    return 'tel:' + tel;
+  }
+
+  function contactDetailLink(text, href) {
+    const shown = escapeHtml(text);
+    if (!href) return shown;
+    return '<a class="contacts-link" href="' + escapeHtml(href) + '">' + shown + '</a>';
+  }
+
+  // Read-only Leads table HTML (contact-form submissions). Empty list, missing
+  // fields, omitted phone, Internal / TEST mark, mailto/tel links, and escaping
+  // of name, email, message and source page are all handled here
+  // (see test/admin-contacts.test.js).
+  function formatContactList(contacts) {
+    const rows = Array.isArray(contacts) ? contacts.filter((c) => c && typeof c === 'object') : [];
+    if (!rows.length) return '<div class="empty-state">No contact-form leads yet.</div>';
+    const body = rows.map((c) => {
+      const email = String(c.email || '').trim();
+      const phone = String(c.phone || '').trim();
+      const parts = [];
+      if (email) parts.push(contactDetailLink(email, contactMailtoHref(email)));
+      if (phone) parts.push(contactDetailLink(phone, contactTelHref(phone)));
+      const topic = c.topic ? `<div class="renter-line">${escapeHtml(c.topic)}</div>` : '';
+      const badge = c.internal ? ' <span class="pill" style="background:#e6dccd;color:#2b2320;font-size:0.65rem;">Internal / TEST</span>' : '';
+      return `<tr>
+        <td class="contacts-received">${escapeHtml(formatContactSubmitted(c.createdAt))}</td>
+        <td><strong>${escapeHtml(c.name)}</strong>${badge}${topic}<div class="renter-line">${parts.join(' · ')}</div></td>
+        <td style="max-width:420px;white-space:pre-wrap;">${escapeHtml(c.message)}</td>
+        <td>${escapeHtml(c.sourcePage)}</td>
+      </tr>`;
+    }).join('');
+    return `<div class="table-wrap contacts-list"><table class="data-table"><thead><tr><th>Received</th><th>Contact</th><th>Message</th><th>Source page</th></tr></thead><tbody>${body}</tbody></table></div>`;
+  }
+
 
   // Mirrors isInternalLead() in netlify/functions/_lib/lead-source.js (tests keep them equal).
   // Used only to classify already-stored rows in memory; nothing is written back.
@@ -133,5 +204,5 @@
     return { real, internal, count: real.length };
   }
 
-  return { matchesSearch, orderByKeys, customerKey, findCustomerFor, isInternalLead, isStoredInternalLead, unfinishedStep1Leads, UNFINISHED_STEP1_FILTER, UNFINISHED_STEP1_LABEL };
+  return { matchesSearch, orderByKeys, customerKey, findCustomerFor, escapeHtml, formatContactSubmitted, formatContactList, contactMailtoHref, contactTelHref, isInternalLead, isStoredInternalLead, unfinishedStep1Leads, UNFINISHED_STEP1_FILTER, UNFINISHED_STEP1_LABEL };
 });

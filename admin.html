@@ -74,6 +74,7 @@ if (location.hostname === 'localhost' || location.hostname === '127.0.0.1') { tr
 <script src="/admin-utils.js"></script>
 <script src="/dashboard-metrics.js"></script>
 <script src="/dashboard-charts.js"></script>
+<script src="/pricing-defaults.js"></script>
 <style>
   body { background: var(--cream-warm); overflow-x: clip; } /* styles.css sets overflow-x:hidden, which makes body a scroll container and silently disables position:sticky; clip hides sideways overflow without that */
   /* ─── Shell + left sidebar navigation ─── */
@@ -125,6 +126,23 @@ if (location.hostname === 'localhost' || location.hostname === '127.0.0.1') { tr
   .data-table tr.row-link { cursor: pointer; }
   .data-table tr.row-link:hover td, .data-table tr.row-link:focus-visible td { background: var(--cream-warm); }
   .data-table tr.row-link:focus-visible { outline: 2px solid var(--terracotta); outline-offset: -2px; }
+  /* Leads list: nowrap the received time only from 640px up, so the date can
+     wrap on a phone and the Contact column is not squeezed. mailto/tel links
+     are underlined by default and use terracotta-deep on cream (5.25:1). */
+  @media (min-width: 640px) {
+    .contacts-list td.contacts-received { white-space: nowrap; }
+  }
+  .contacts-list a.contacts-link {
+    color: var(--terracotta-deep, #8f5538);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+  .contacts-list a.contacts-link:focus-visible {
+    outline: 2px solid var(--terracotta-deep, #8f5538);
+    outline-offset: 2px;
+    border-radius: 2px;
+    box-shadow: var(--focus-ring);
+  }
   .pill { display: inline-block; padding: 0.15rem 0.55rem; border-radius: 999px; font-size: 0.72rem; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; }
   .pill-active   { background: #dbeacd; color: #3d5a26; }
   .pill-available { background: #dbeacd; color: #3d5a26; }
@@ -413,6 +431,7 @@ if (location.hostname === 'localhost' || location.hostname === '127.0.0.1') { tr
       <button class="tab-btn" data-tab="chambers">Chambers</button>
       <button class="tab-btn" data-tab="customers">Customers</button>
       <button class="tab-btn" data-tab="waitlist">Waitlist</button>
+      <button class="tab-btn" data-tab="contacts">Leads</button>
       <button class="tab-btn" data-tab="reviews">Reviews</button>
       <button class="tab-btn" data-tab="pricing">Pricing &amp; Payments</button>
       <button class="tab-btn" data-tab="servicearea">Service Area</button>
@@ -957,6 +976,14 @@ The Purebaric team</textarea></div>
         </div>
       </div>
       <div id="reviewsList"></div>
+    </section>
+
+    <!-- ───── Leads ───── -->
+    <section class="tab-panel" data-panel="contacts">
+      <div class="panel-actions">
+        <h2>Leads</h2>
+      </div>
+      <div id="contactsList"></div>
     </section>
 
     <!-- ───── Pricing ───── -->
@@ -1771,8 +1798,9 @@ The Purebaric team</textarea></div>
   let _bookings = [];
   let _customers = [];
   let _reviews = [];
+  let _contacts = [];
   let _pricing = {};
-  const PRICING_FALLBACK = {1:729,2:659,3:659,4:579,5:579,6:579,7:579,8:579,9:579,10:579,11:579,12:529};
+  const PRICING_FALLBACK = Object.assign({}, PB_PRICING_DEFAULTS.months);
 
   const loadErrorEl = document.getElementById('loadError');
   function showLoadError(html) { loadErrorEl.innerHTML = html; loadErrorEl.hidden = false; }
@@ -1836,6 +1864,7 @@ The Purebaric team</textarea></div>
       notifications: () => Promise.all([loadNotifications(), loadTwilioConfig()]),
       outreach: () => Promise.all([loadOutreach(), loadRoutes(false).catch(() => {})]),
       analytics: () => loadAnalyticsSub(),
+      contacts: () => loadContacts(),
     };
     const loader = loaders[tab];
     if (!loader || (!force && _tabDataLoaded.has(tab))) return;
@@ -3167,9 +3196,20 @@ The Purebaric team</textarea></div>
     const biz = document.getElementById('rentalType').value === 'business';
     document.getElementById('rentalBusinessRow').style.display = biz ? '' : 'none';
     document.getElementById('rentalBusinessName').required = biz;
-    // A fresh business rental starts at the published business rate; an edit keeps what is on file.
+    // A new rental picks up the Pricing-tab rate for the chosen length and type; an edit keeps what is on file.
+    const form = document.getElementById('rentalFormEl');
+    if (!form || document.querySelector('#rentalFormEl input[name="id"]').value) return;
     const rate = document.querySelector('#rentalFormEl [name="monthlyRate"]');
-    if (biz && !document.querySelector('#rentalFormEl input[name="id"]').value && !rate.value) rate.value = 979;
+    if (!rate) return;
+    if (form.querySelector('[name="rateType"]').value === 'weekly') return;
+    const term = document.getElementById('rentalTermMonths');
+    let months = term && term.value && term.value !== 'custom' ? Number(term.value) : 0;
+    if (!months) {
+      const s = form.querySelector('[name="startDate"]').value;
+      const e = form.querySelector('[name="endDate"]').value;
+      if (s && e) months = monthsBetweenDates(s, e);
+    }
+    rate.value = months ? rateForRentalMonths(months, biz ? 'business' : 'residential') : '';
   }
   let _rentalFilter = 'active';
   try { const f = localStorage.getItem('pb_rental_filter'); if (['active', 'scheduled', 'completed', 'cancelled', 'all'].includes(f)) _rentalFilter = f; } catch (e) { /* storage blocked: default is fine */ }
@@ -4718,7 +4758,7 @@ The Purebaric team</textarea></div>
       sourceBookingId: id,
       chamberId: '', status: 'scheduled',
       startDate: start, endDate,
-      monthlyRate: b.rentalType === 'business' ? 979 : rateForMonths(months || 1),
+      monthlyRate: rateForRentalMonths(months, b.rentalType === 'business' ? 'business' : 'residential'),
       rentalType: b.rentalType === 'business' ? 'business' : 'residential', businessName: b.businessName || '',
       'renter-name': `${b.firstName} ${b.lastName || ''}`.trim(),
       'renter-email': b.email, 'renter-phone': b.phone,
@@ -4751,6 +4791,16 @@ The Purebaric team</textarea></div>
   }
 
   // ─── Reviews ───
+  async function loadContacts() {
+    const data = await api('/api/admin/contacts');
+    _contacts = data.contacts || [];
+    renderContacts();
+  }
+  function renderContacts() {
+    const list = document.getElementById('contactsList');
+    list.innerHTML = window.PurebaricAdminUtils.formatContactList(_contacts);
+  }
+
   async function loadReviews() {
     const status = document.getElementById('reviewStatusFilter').value;
     const qs = status ? `?status=${status}` : '';
@@ -5251,7 +5301,24 @@ The Purebaric team</textarea></div>
     m = Math.max(1, Math.min(12, parseInt(m, 10) || 1));
     return Number(_pricing[m]) || PRICING_FALLBACK[m];
   }
-  const BIZ_PRICING_FALLBACK = { 1: 979, 2: 979, 3: 881, 4: 881, 5: 881, 6: 832, 7: 832, 8: 832, 9: 832, 10: 832, 11: 832, 12: 783 };
+  // Business rates come from the Pricing tab (_bizPricing) for the chosen length.
+  // If that table is missing or failed to load, leave the field empty so a home
+  // rate is never substituted and the amount is entered by hand.
+  function currentRentalType() {
+    const el = document.getElementById('rentalType');
+    return el && el.value === 'business' ? 'business' : 'residential';
+  }
+  function rateForRentalMonths(months, rentalType) {
+    if (rentalType === 'business') {
+      const m = parseInt(months, 10);
+      if (!Number.isFinite(m) || m < 1) return '';
+      const key = Math.max(1, Math.min(12, m));
+      const v = Number(_bizPricing[key]);
+      return Number.isFinite(v) && v > 0 ? v : '';
+    }
+    return rateForMonths(months);
+  }
+  const BIZ_PRICING_FALLBACK = Object.assign({}, PB_PRICING_DEFAULTS.business);
   let _bizPricing = {};
   function renderPricing() {
     const draw = (gridId, prefix, table, fallback) => {
@@ -5374,7 +5441,7 @@ The Purebaric team</textarea></div>
     const s = form.querySelector('[name="startDate"]').value;
     const e = form.querySelector('[name="endDate"]').value;
     const rateEl = form.querySelector('[name="monthlyRate"]');
-    if (s && e && rateEl) rateEl.value = rateForMonths(monthsBetweenDates(s, e));
+    if (s && e && rateEl) rateEl.value = rateForRentalMonths(monthsBetweenDates(s, e), currentRentalType());
   }
   function syncRentalTermControls() {
     const form = document.getElementById('rentalFormEl');
@@ -5396,7 +5463,7 @@ The Purebaric team</textarea></div>
     const months = Number(term.value);
     form.querySelector('[name="endDate"]').value = addMonths(start, months);
     if (form.querySelector('[name="rateType"]').value !== 'weekly') {
-      form.querySelector('[name="monthlyRate"]').value = rateForMonths(months);
+      form.querySelector('[name="monthlyRate"]').value = rateForRentalMonths(months, currentRentalType());
     }
   }
   (function () {
