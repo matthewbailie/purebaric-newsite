@@ -3196,9 +3196,20 @@ The Purebaric team</textarea></div>
     const biz = document.getElementById('rentalType').value === 'business';
     document.getElementById('rentalBusinessRow').style.display = biz ? '' : 'none';
     document.getElementById('rentalBusinessName').required = biz;
-    // A fresh business rental starts at the published business rate; an edit keeps what is on file.
+    // A new rental picks up the Pricing-tab rate for the chosen length and type; an edit keeps what is on file.
+    const form = document.getElementById('rentalFormEl');
+    if (!form || document.querySelector('#rentalFormEl input[name="id"]').value) return;
     const rate = document.querySelector('#rentalFormEl [name="monthlyRate"]');
-    if (biz && !document.querySelector('#rentalFormEl input[name="id"]').value && !rate.value) rate.value = 979;
+    if (!rate) return;
+    if (form.querySelector('[name="rateType"]').value === 'weekly') return;
+    const term = document.getElementById('rentalTermMonths');
+    let months = term && term.value && term.value !== 'custom' ? Number(term.value) : 0;
+    if (!months) {
+      const s = form.querySelector('[name="startDate"]').value;
+      const e = form.querySelector('[name="endDate"]').value;
+      if (s && e) months = monthsBetweenDates(s, e);
+    }
+    rate.value = months ? rateForRentalMonths(months, biz ? 'business' : 'residential') : '';
   }
   let _rentalFilter = 'active';
   try { const f = localStorage.getItem('pb_rental_filter'); if (['active', 'scheduled', 'completed', 'cancelled', 'all'].includes(f)) _rentalFilter = f; } catch (e) { /* storage blocked: default is fine */ }
@@ -4747,7 +4758,7 @@ The Purebaric team</textarea></div>
       sourceBookingId: id,
       chamberId: '', status: 'scheduled',
       startDate: start, endDate,
-      monthlyRate: b.rentalType === 'business' ? 979 : rateForMonths(months || 1),
+      monthlyRate: rateForRentalMonths(months, b.rentalType === 'business' ? 'business' : 'residential'),
       rentalType: b.rentalType === 'business' ? 'business' : 'residential', businessName: b.businessName || '',
       'renter-name': `${b.firstName} ${b.lastName || ''}`.trim(),
       'renter-email': b.email, 'renter-phone': b.phone,
@@ -5290,6 +5301,23 @@ The Purebaric team</textarea></div>
     m = Math.max(1, Math.min(12, parseInt(m, 10) || 1));
     return Number(_pricing[m]) || PRICING_FALLBACK[m];
   }
+  // Business rates come from the Pricing tab (_bizPricing) for the chosen length.
+  // If that table is missing or failed to load, leave the field empty so a home
+  // rate is never substituted and the amount is entered by hand.
+  function currentRentalType() {
+    const el = document.getElementById('rentalType');
+    return el && el.value === 'business' ? 'business' : 'residential';
+  }
+  function rateForRentalMonths(months, rentalType) {
+    if (rentalType === 'business') {
+      const m = parseInt(months, 10);
+      if (!Number.isFinite(m) || m < 1) return '';
+      const key = Math.max(1, Math.min(12, m));
+      const v = Number(_bizPricing[key]);
+      return Number.isFinite(v) && v > 0 ? v : '';
+    }
+    return rateForMonths(months);
+  }
   const BIZ_PRICING_FALLBACK = Object.assign({}, PB_PRICING_DEFAULTS.business);
   let _bizPricing = {};
   function renderPricing() {
@@ -5413,7 +5441,7 @@ The Purebaric team</textarea></div>
     const s = form.querySelector('[name="startDate"]').value;
     const e = form.querySelector('[name="endDate"]').value;
     const rateEl = form.querySelector('[name="monthlyRate"]');
-    if (s && e && rateEl) rateEl.value = rateForMonths(monthsBetweenDates(s, e));
+    if (s && e && rateEl) rateEl.value = rateForRentalMonths(monthsBetweenDates(s, e), currentRentalType());
   }
   function syncRentalTermControls() {
     const form = document.getElementById('rentalFormEl');
@@ -5435,7 +5463,7 @@ The Purebaric team</textarea></div>
     const months = Number(term.value);
     form.querySelector('[name="endDate"]').value = addMonths(start, months);
     if (form.querySelector('[name="rateType"]').value !== 'weekly') {
-      form.querySelector('[name="monthlyRate"]').value = rateForMonths(months);
+      form.querySelector('[name="monthlyRate"]').value = rateForRentalMonths(months, currentRentalType());
     }
   }
   (function () {
