@@ -299,3 +299,17 @@
 **Context:** UX found hard-coded 6–11 month home rates of $579 in JSON-LD, page fallbacks, admin and storage, while the live admin table (and `/api/pricing`) had $559 for 6–8 months and $549 for 9–11. Business fallbacks were also stale (3 months $881 vs $929; 9–11 $832 vs $810). Matthew confirmed (relayed Nov 27, 11:01 AM MT) that the admin portal pricing is current and correct, and everything else follows it.
 **Alternatives considered:** Patching each hard-coded table by hand would drift again. Putting the price fix in the Dec 1 batch was rejected so Matthew could confirm the live rates first. Changing live Blobs prices was not needed and was out of scope.
 **Status:** On `fix/pricing-single-source`. Not deployed. Awaiting Proof-reader sign-off on the JSON-LD change, then a PR after #41.
+
+## 2026-11-28 Add a read-only Contacts list to the admin portal
+
+**Decision:** Contact-form submissions (stored in the `contacts` Blobs store since the Nov 24 merge) appear in a read-only Contacts list in `/admin`, newest first, with name, email, phone if given, message, submitted time in America/Denver, and source page (the first-touch landing path). The list uses the same admin auth, table, empty state, escaping and Internal / TEST mark as the existing booking, waitlist and reviews lists. `GET /api/admin/contacts` returns 401 without admin auth; there is no public endpoint, no edit/delete/reply, and no Blobs writes. Contact PII is not written to localStorage or sessionStorage.
+**Context:** Messages started being stored after the Nov 24 merge, but the portal had no view for them. Matthew approved this list in his own words on Nov 28 at 8:34 AM MT (relayed by Grok Bot).
+**Alternatives considered:** Folding it into PR #41 or #42 would mix a new admin view into already-open batches. Adding edit, delete or reply was out of scope.
+**Status:** Proposed (own PR on `feat/admin-contacts`, based on #42; merge after #41 and #42, by Grok Bot after Matthew's yes). Proof-reader sign-off on the new strings is pending.
+
+## 2026-11-28 Rename the admin Contacts list to Leads
+
+**Decision:** The read-only admin list of contact-form submissions is labelled **Leads** (nav, heading, and the top-bar title taken from the nav). The empty state is exactly "No contact-form leads yet." Column headers (Received, Contact, Message, Source page) and the Internal / TEST mark are unchanged. There is no helper line under the title. Internal ids and `GET /api/admin/contacts` stay as they are. Email and phone in the list are mailto: / tel: links when the value is valid, otherwise plain escaped text.
+**Context:** Matthew, in his own words on Nov 28 at 8:45 AM MT (relayed by UX): these are people who have reached out and have not converted yet; "Contacts" is for historical renters. Proof-reader pre-signed the labels with the empty-state wording "No leads yet."
+**Alternatives considered:** The Proof-reader adopted "No contact-form leads yet." for the form-only scope of this list. It goes back to "No leads yet." when off-form leads are added. A helper line under the title was declined by the Proof-reader.
+**Status:** Proposed (PR #43). Proof-reader will reconfirm on the new head.
