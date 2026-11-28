@@ -3,8 +3,13 @@
 // contact-form rows written before this change are read through normalizeLead() and never rewritten
 // on a read (R3: list reads never write). History stores field names, never values (R6).
 const crypto = require("crypto");
+const { isInternalLead } = require("./internal-lead");
 
 const TZ = "America/Denver";
+// Rows saved before the Leads release have no followUpOn. Only those that arrived on or after this literal day
+// (14 days before the 2026-11-28 deploy day) start due, on their arrival day; older ones start with no date, so
+// the Home count and the nav badge don't jump with old, mostly handled messages (T17d). A stored value, even null, is never changed.
+const LEGACY_FOLLOW_UP_CUTOFF = "2026-11-14";
 const CHANNELS = ["messenger", "email", "text", "call", "marketplace", "other"];
 const NAME_ONLY_CHANNELS = ["marketplace", "messenger", "call"];
 const TYPES = ["home", "business"];
@@ -97,6 +102,13 @@ function typeFromAnswer(row) {
   if (t === "business") return "business";
   return "unset";
 }
+// TEST/internal: an explicit flag wins either way; with no flag, the same rule the weekly lead count uses
+// (constellation isInternal: a "test" name, a test email, or the owner's own address) (T17e).
+function leadIsInternal(row) {
+  if (row.internal === true) return true;
+  if (row.internal === false) return false;
+  return isInternalLead({ name: row.name, firstName: row.firstName, lastName: row.lastName, email: row.email });
+}
 // Every stored row (contact-form or manual) as a lead. Pure: never writes back.
 function normalizeLead(row) {
   if (!row || typeof row !== "object" || !row.id) return null;
@@ -108,8 +120,12 @@ function normalizeLead(row) {
   const origin = row.origin === "manual" || row.manual ? "manual" : "form";
   const status = STATUSES.includes(row.status) ? row.status : "active";
   let followUpOn = row.followUpOn;
-  // Every lead starts due on the day it arrived (T17c); rows saved before this field existed read the same way.
-  if (followUpOn === undefined) followUpOn = firstContactAt ? mtDay(firstContactAt) : null;
+  // Every new lead starts due on the day it arrived (T17c). Rows saved before this field existed read the same way,
+  // but only if they arrived on or after the cutoff day (T17d).
+  if (followUpOn === undefined) {
+    const arrival = firstContactAt ? mtDay(firstContactAt) : null;
+    followUpOn = arrival && arrival >= LEGACY_FOLLOW_UP_CUTOFF ? arrival : null;
+  }
   const landing = (row.leadSource && row.leadSource.landingPath) || row.sourcePage || "";
   return {
     id: String(row.id),
@@ -126,7 +142,7 @@ function normalizeLead(row) {
     manual: origin === "manual",
     topic: String(row.topic || ""),
     sourcePage: String(landing || ""),
-    internal: !!row.internal,
+    internal: leadIsInternal(row),
     createdAt,
     firstContactAt,
     status,
@@ -369,8 +385,8 @@ function applyEdit(row, body, { nowMs = Date.now() } = {}) {
   return { lead: next, changed };
 }
 // "Phone edited" — field names only, never values (T6b).
-function editHistoryText(changed) {
-  if (changed.length === 1 && changed[0] === "followUpOn") return "Follow-up set";
+function editHistoryText(changed, lead) {
+  if (changed.length === 1 && changed[0] === "followUpOn") return lead && !lead.followUpOn ? "Follow-up cleared" : "Follow-up set";
   return changed.map((k) => `${FIELD_LABEL[k] || k} edited`).join(" · ");
 }
 
@@ -521,7 +537,7 @@ function countAt(row) {
 
 module.exports = {
   TZ, CHANNELS, NAME_ONLY_CHANNELS, TYPES, PAID, SERVICEABLE, STATUSES, ARCHIVE_REASONS, NOT_REAL_REASONS, TOUCH_HOW,
-  NOTE_MAX, EDITABLE, FIELD_LABEL,
+  NOTE_MAX, EDITABLE, FIELD_LABEL, LEGACY_FOLLOW_UP_CUTOFF,
   mtDay, mtNoonIso, isDay, normEmail, phoneKey, normLink, identityOf, hasIdentifier, sharedIdentity,
   normalizeLead, validateLead, findDuplicate, findCustomerMatch, createManualLead, applyFormMessage, applyEdit,
   editHistoryText, validateNote, applyTouch, archive, unarchive, markNotReal, markReal, markConverted, revertConversion,

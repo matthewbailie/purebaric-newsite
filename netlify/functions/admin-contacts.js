@@ -143,7 +143,7 @@ exports.handler = async (event, context) => {
           await storage.addPromoSuppression(email, "do_not_contact");
         }
         await storage.putContactRecord(next);
-        await history(id, on ? "Marked Do not contact" : "Allowed contact", by);
+        await history(id, on ? "Marked Do not contact" : "Contact allowed again", by);
         return json(200, { lead: L.normalizeLead(next) });
       }
       const res = L.applyEdit(row, body, { nowMs });
@@ -163,7 +163,7 @@ exports.handler = async (event, context) => {
         if (dup && dup.warn && body.confirm !== true) return json(200, { saved: false, ...dup.warn });
       }
       await storage.putContactRecord(res.lead);
-      await history(id, L.editHistoryText(res.changed), by);
+      await history(id, L.editHistoryText(res.changed, res.lead), by);
       return json(200, { lead: L.normalizeLead(res.lead), changed: res.changed });
     }
 
@@ -216,7 +216,7 @@ exports.handler = async (event, context) => {
       "not-real": () => L.markNotReal(row, body, { nowMs }),
       real: () => L.markReal(row, { nowMs }),
     };
-    const texts = { archive: "Archived", unarchive: "Unarchived", "not-real": "Marked not a real lead", real: "Marked as real lead" };
+    const texts = { archive: "Archived", unarchive: "Unarchived", "not-real": "Marked not a real lead", real: "Marked as a real lead again" };
     if (!ops[action]) return notFound();
     const res = ops[action]();
     if (res.errors) return json(400, { error: "validation", fields: res.errors });

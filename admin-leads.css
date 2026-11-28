@@ -78,7 +78,8 @@
   color: var(--stone-muted); }
 .lx .data-table tr:last-child td { border-bottom: none; }
 .lx .data-table .cell-date { white-space: nowrap; color: var(--ink); font-variant-numeric: tabular-nums; }
-.lx .data-table .cell-source { white-space: nowrap; color: var(--stone); }
+.lx .data-table .cell-source { white-space: normal; min-width: 9rem; color: var(--stone); }
+.lx .data-table .cell-source .last-contacted { overflow-wrap: anywhere; white-space: normal; }
 .lx .data-table .cell-msg { max-width: 420px; }
 .lx .data-table .cell-action { width: 1%; white-space: nowrap; }
 .lx .lead-name { font-weight: 600; color: var(--ink); }
@@ -267,7 +268,7 @@
   font-weight: 400;
   color: var(--stone-muted);
   margin: 0.2rem 0 0.35rem; }
-.lx .field input[type="text"], .lx .field input[type="email"], .lx .field input[type="tel"], .lx .field input[type="url"], .lx .field input[type="date"], .lx .field select, .lx .subfield input, .lx .field-group input[type="text"], .lx .field-group input[type="email"], .lx .field-group input[type="tel"], .lx .field-group input[type="url"] { width: 100%;
+.lx .field input:not([type="radio"]):not([type="checkbox"]):not([type="hidden"]):not([type="search"]), .lx .field select, .lx .field textarea, .lx .subfield input, .lx .field-group input:not([type="radio"]):not([type="checkbox"]):not([type="hidden"]) { width: 100%;
   max-width: 100%;
   min-height: 44px;
   padding: 0.45rem 0.7rem;
@@ -277,8 +278,9 @@
   background: #fff;
   border: 1px solid var(--field-border);
   border-radius: 8px; }
-.lx .field input:focus-visible, .lx .field select:focus-visible { border-color: var(--ink); }
-.lx .field.has-error input, .lx .field.has-error select, .lx .field-group.has-error input { border: 2px solid var(--err);
+.lx .field textarea { min-height: 88px; resize: vertical; }
+.lx .field input:focus-visible, .lx .field select:focus-visible, .lx .field textarea:focus-visible, .lx .note-compose textarea:focus-visible, .lx .field-group input:focus-visible { border-color: var(--ink); outline: 2px solid var(--focus); outline-offset: 2px; }
+.lx .field.has-error input, .lx .field.has-error select, .lx .field.has-error textarea, .lx .field-group.has-error input { border: 2px solid var(--err);
   background: #fff; }
 .lx .field-error { display: block;
   margin-top: 0.3rem;
@@ -427,7 +429,6 @@
   border-radius: 8px;
   resize: vertical;
   margin: 0.3rem 0 0.5rem; }
-.lx .note-compose textarea:focus-visible { border-color: var(--ink); }
 .lx .note-text { font-size: 0.92rem; color: var(--ink); margin: 0 0 0.4rem; }
 .lx .note-tools { display: flex; gap: 0.5rem; }
 .lx .hist-item { padding: 0.5rem 0.75rem; }
@@ -754,7 +755,7 @@ body.lead-drawer-open { overflow: hidden; }
 .lx.lead-toast-wrap .toast { position: static; display: none; pointer-events: auto; }
 .lx.lead-toast-wrap .toast.show { display: flex; }
 .lx.lead-toast-wrap .toast.err { background: var(--err); }
-.lx .data-table td:last-child { overflow-wrap: normal; word-break: normal; }
+.lx .data-table td:last-child:not(.cell-source) { overflow-wrap: normal; word-break: normal; }
 .lx .data-table .src-sub, .lx .data-table td:last-child small { white-space: normal; }
 #leadsNavBadge:empty, #leadsMenuBadge[hidden] { display: none; }
 .tab-btn[data-tab="contacts"] { display: flex; align-items: center; gap: 8px; }
@@ -770,3 +771,13 @@ body.lead-drawer-open { overflow: hidden; }
   #rentalForm .form-buttons .btn { min-height: 44px; }
 }
 .lx h2[tabindex="-1"]:focus, .lx h2[tabindex="-1"]:focus-visible { outline: none; box-shadow: none; }
+
+/* QA round 1 */
+.lx .notice.err a, .lx .notice a { text-decoration: underline; }
+.lx .lead-card { padding-right: 1.25rem; }
+.lx .lead-card .msg-text { line-height: 1.45; }
+.lx .lead-card .lead-contact a, .lx .lead-card .contact-text { overflow-wrap: anywhere; }
+.lx .lead-card .msg-text.clamped { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.lx .msg-more { background: none; border: 0; padding: 0; min-height: 24px; color: var(--terra-d); text-decoration: underline; font: inherit; font-size: 0.85rem; font-weight: 600; cursor: pointer; }
+#rentalRateHint.hint-err { color: var(--err, #82402f); font-weight: 600; }
+#rentalFormEl [name="monthlyRate"][aria-invalid="true"] { border: 2px solid #82402f; }

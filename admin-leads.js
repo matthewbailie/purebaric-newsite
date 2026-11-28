@@ -17,6 +17,7 @@
   const ARCHIVE_REASON_LABEL = { no_response: 'No response', not_interested: 'Not interested', other_provider: 'Went with another provider', out_of_area: 'Out of area', other: 'Other' };
   const NOT_REAL_LABEL = { spam: 'Spam', bot_junk: 'Bot or junk', duplicate: 'Duplicate', internal: 'Internal' };
   const HOW_LABEL = { call: 'Call', text: 'Text', email: 'Email', messenger: 'Messenger', in_person: 'In person', other: 'Other' };
+  const MSG_CLAMP = 160; // characters; longer card messages show about 3 lines with Show more
   const VIEWS = [['active', 'Active'], ['archived', 'Archived'], ['converted', 'Converted'], ['not_real', 'Not real']];
   const EMPTY_VIEW = { active: 'No active leads.', archived: 'No archived leads.', converted: 'No converted leads.', not_real: 'No leads marked not real.' };
   const SNOOZE = [['Tomorrow', 1], ['3 days', 3], ['1 week', 7], ['2 weeks', 14], ['1 month', 'm1']];
@@ -51,6 +52,13 @@
     convertNotesHint: 'Notes stay on the lead (Lead notes). Cancel goes back to the lead.',
     bizRateHint: 'From the Pricing tab business table; updates when you pick a length',
     homeRateHint: 'From the Pricing tab home table; updates when you pick a length',
+    rateFirst: 'Enter the rate first. Pick a rental length to fill it from Pricing, or type it.',
+    pricingDidntLoad: "Pricing didn't load. Type the rate.",
+    addAsCustomer: (name) => `Add ${name} as a customer`,
+    addCustomerFailed: "Couldn't add the customer. Try again.",
+    convertLeadNotUpdated: 'Rental saved. The lead did not update. Open the lead to check.',
+    showMore: 'Show more',
+    showLess: 'Show less',
     returnsHint: (name) => `Cancelling or deleting this rental returns ${name} to Active on Leads.`,
   };
 
@@ -145,9 +153,9 @@
     if (lead.derived && lead.becameCustomerOn) return `Became a customer ${fmtDay(lead.becameCustomerOn)}`;
     return `Converted to booking ${fmtDay(mtDay(lead.convertedAt))}`.trim();
   }
-  function tags(lead) {
+  function tags(lead, opts) {
     const t = [`<span class="type-label type-${esc(lead.type || 'unset')}">${esc(TYPE_LABEL[lead.type] || TYPE_LABEL.unset)}</span>`];
-    if (lead.internal) t.push('<span class="tag">Internal / TEST</span>');
+    if (lead.internal) t.push('<span class="tag">Test or internal</span>');
     if (lead.pastCustomer && lead.status !== 'converted') t.push('<span class="tag">Past customer</span>');
     if ((lead.messages || []).length > 1 && lead.status !== 'not_real') t.push(`<span class="tag tag-ok">New message ${esc(fmtDay(mtDay(lead.lastMessageAt || lead.messages[lead.messages.length - 1].at)))}</span>`);
     if (lead.serviceable === 'no') t.push('<span class="tag">Not serviceable</span>');
@@ -155,7 +163,7 @@
     else if (lead.unsubscribed) t.push('<span class="tag tag-warn">Unsubscribed</span>');
     if (lead.status === 'not_real') t.push(`<span class="tag tag-warn">Not real · ${esc(NOT_REAL_LABEL[lead.notRealReason] || '')}</span>`);
     if (lead.status === 'archived') t.push(`<span class="tag">${esc(ARCHIVE_REASON_LABEL[lead.archiveReason] ? `Archived · ${ARCHIVE_REASON_LABEL[lead.archiveReason]}` : 'Archived')}</span>`);
-    if (lead.status === 'converted') t.push(`<span class="tag tag-ok">${esc(convertedTag(lead))}</span>`);
+    if (lead.status === 'converted' && !(opts && opts.detail)) t.push(`<span class="tag tag-ok">${esc(convertedTag(lead))}</span>`);
     return `<div class="label-row">${t.join('')}</div>`;
   }
   function contactLines(lead) {
@@ -220,13 +228,15 @@
       + `<td class="cell-msg"><span class="msg-text">${esc(messageText(lead))}</span></td>`
       + `<td class="cell-source">${esc(CHANNEL_LABEL[lead.channel] || 'Other')}<div class="last-contacted">${esc(originLabel(lead))}</div></td></tr>`;
   }
-  function renderCard(lead, today) {
+  function renderCard(lead, today, expanded) {
     const id = esc(lead.id);
     return `<article class="lead-card" data-lead-id="${id}"><a class="card-open" href="#lead/${id}" data-lead-act="open" data-id="${id}" aria-label="Open ${esc(lead.name)}">`
       + `<p class="card-date">${dateBlock(lead, today)}</p><h3 class="lead-name">${esc(lead.name)}</h3></a>`
       + (lead.type === 'business' && lead.businessName ? `<p class="biz-name">${esc(lead.businessName)}</p>` : '')
       + tags(lead) + contactLines(lead)
-      + (messageText(lead) ? `<p><span class="msg-text">${esc(messageText(lead))}</span></p>` : '')
+      + (messageText(lead) ? (messageText(lead).length > MSG_CLAMP
+        ? `<p><span class="msg-text${expanded && expanded[lead.id] ? '' : ' clamped'}">${esc(messageText(lead))}</span> <button type="button" class="msg-more" data-lead-act="more" aria-expanded="${!!(expanded && expanded[lead.id])}">${expanded && expanded[lead.id] ? S.showLess : S.showMore}</button></p>`
+        : `<p><span class="msg-text">${esc(messageText(lead))}</span></p>`) : '')
       + `<p class="card-source"><span class="src-label">Channel:</span> ${esc(CHANNEL_LABEL[lead.channel] || 'Other')} · ${esc(originLabel(lead))}</p>`
       + `<div class="card-actions">${cardActions(lead).join('')}</div></article>`;
   }
@@ -291,7 +301,7 @@
     else {
       body = '<div class="leads-table-wrap"><table class="data-table"><thead><tr><th scope="col" style="width:18%">First contact</th><th scope="col" style="width:40%">Lead</th><th scope="col">Message</th><th scope="col" style="width:12%">Channel</th></tr></thead><tbody>'
         + rows.map((l) => renderRow(l, st.today)).join('') + '</tbody></table></div>'
-        + `<div class="leads-cards">${rows.map((l) => renderCard(l, st.today)).join('')}</div>`;
+        + `<div class="leads-cards">${rows.map((l) => renderCard(l, st.today, st.expanded)).join('')}</div>`;
     }
     const upd = st.updatedAt && Number.isFinite(Date.parse(st.updatedAt)) ? `<p class="updated-line">Updated ${esc(fmtClock(Date.parse(st.updatedAt)))}</p>` : '';
     return html + body + upd;
@@ -330,7 +340,7 @@
     if (lead.status === 'not_real') body += `<div class="dnc-banner" role="status">Not a real lead · ${esc(NOT_REAL_LABEL[lead.notRealReason] || '')}<p>Left out of lead counts. Call, text and email are off.</p></div>`;
     else if (lead.doNotContact) body += '<div class="dnc-banner" role="status">Do not contact<p>Call, text and email are off.</p></div>';
     else if (lead.unsubscribed) body += '<div class="dnc-banner" role="status">Unsubscribed<p>This can\'t be cleared from Leads.</p></div>';
-    body += tags(lead).replace(/<span class="type-label[^<]*<\/span>/, '');
+    body += tags(lead, { detail: true }).replace(/<span class="type-label[^<]*<\/span>/, '');
     const cbtn = contactButtons(lead, { sm: false });
     if (cbtn.length) body += `<div class="contact-actions">${cbtn.join('')}</div>`;
     else if (!lead.email && !lead.phone && !lead.link) body += '<p class="sheet-note">No email or phone yet. Add one with Edit when they give it.</p>';

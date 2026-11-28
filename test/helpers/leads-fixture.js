@@ -63,10 +63,10 @@ currentUser:function(){return user},open:function(){},close:function(){},logout:
 
 const TYPES = { ".html": "text/html", ".js": "application/javascript", ".css": "text/css", ".png": "image/png", ".svg": "image/svg+xml", ".json": "application/json", ".webp": "image/webp", ".jpg": "image/jpeg", ".woff2": "font/woff2" };
 
-// mode: { failLeads, failDetail, failWrites: Set of 'POST /contacts' style keys, pricingMissing, delayMs }
+// mode: { failLeads, failDetail, failWrites, failRentalWrites, failCustomerWrite, pricingMissing, pricingFail, layout, delayMs }
 async function startFixture(kind = "full") {
-  const fixture = { mode: {}, mem: memStorage(seed(kind)), requests: [] };
-  fixture.reset = (k = kind) => { fixture.mem = memStorage(seed(k)); fixture.handlers = loadLeadHandlers(fixture.mem); fixture.mode = {}; fixture.requests = []; };
+  const fixture = { mode: {}, mem: memStorage(seed(kind)), requests: [], bodies: [] };
+  fixture.reset = (k = kind) => { fixture.mem = memStorage(seed(k)); fixture.handlers = loadLeadHandlers(fixture.mem); fixture.mode = {}; fixture.requests = []; fixture.bodies = []; };
   fixture.reset(kind);
 
   async function api(method, url, body) {
@@ -77,6 +77,7 @@ async function startFixture(kind = "full") {
     fixture.requests.push(`${method} ${p}`);
     if (m.delayMs) await new Promise((r) => setTimeout(r, m.delayMs));
     const parsed = body ? JSON.parse(body) : undefined;
+    fixture.bodies.push({ method, p, body: parsed });
     if (p.startsWith("/api/admin/contacts")) {
       if (method === "GET" && p === "/api/admin/contacts" && m.failLeads) return { status: 500, body: { error: "internal_error" } };
       if (method === "GET" && p !== "/api/admin/contacts" && m.failDetail) return { status: 500, body: { error: "internal_error" } };
@@ -89,10 +90,18 @@ async function startFixture(kind = "full") {
       const r = await call(fixture.handlers.rentals.handler, method, p, parsed, q);
       return { status: r.status, body: r.body };
     }
+    // The one customer write the convert flow makes (T10h): kept in memory, never a real record.
+    if (method === "POST" && p === "/api/admin/customers") {
+      if (m.failCustomerWrite) return { status: 500, body: { error: "internal_error" } };
+      const c = { key: `c-${(parsed.email || parsed.phone || parsed.name || "x").toLowerCase()}`, name: parsed.name, email: parsed.email || "", phone: parsed.phone || "", rentals: [], bookings: [], waitlist: [], tags: [] };
+      fixture.mem.db.customers.push(c);
+      return { status: 201, body: { customer: c } };
+    }
     if (method !== "GET") return { status: 403, body: { error: "fixture_read_only" } };
+    if (p === "/api/admin/pricing" && m.pricingFail) return { status: 500, body: { error: "internal_error" } };
     if (p === "/api/admin/pricing") return { status: 200, body: m.pricingMissing ? { months: {}, business: {} } : PRICING };
     if (p === "/api/admin/chambers") return { status: 200, body: { chambers: CHAMBERS } };
-    if (p === "/api/admin/customers") return { status: 200, body: { customers: fixture.mem.db.customers } };
+    if (p === "/api/admin/customers") return { status: 200, body: { customers: fixture.mem.db.customers.map((c) => ({ rentals: [], bookings: [], waitlist: [], tags: [], ...c })) } };
     if (p === "/api/admin/bookings") return { status: 200, body: { bookings: fixture.mem.db.bookings } };
     if (p === "/api/admin/waitlist") return { status: 200, body: { waitlist: fixture.mem.db.waitlist } };
     if (p === "/api/admin/layout") return { status: 200, body: { orders: m.layout || {} } };

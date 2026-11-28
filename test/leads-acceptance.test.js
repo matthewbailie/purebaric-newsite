@@ -557,7 +557,7 @@ test("T10b: Business Pat's New rental form: Business, Fake Wellness Studio, rent
     // The rate depends on the length, so it stays empty until he picks one; then it comes from the
     // Pricing tab business table (R28), never a built-in number.
     assert.equal(f.rate, "");
-    assert.match(f.hint, /Pricing tab business table/);
+    assert.equal(f.hint, "", "no hint until a length is picked (T10b2 covers it after)");
     assert.match(f.banner, /Pat Rivera/);
     await pg.eval(`const s = $('#rentalTermMonths'); s.value = '3'; s.dispatchEvent(new Event('change', { bubbles: true }));`);
     assert.equal(await rentalVal(pg, "monthlyRate"), String(PRICING.business[3]));
@@ -574,7 +574,7 @@ test("T10c: with no matching customer the form says so, and Save without one sho
   });
 });
 
-const fillRental = (chamber, start, end) => `const f = $('#rentalFormEl'); f.querySelector('[name="chamberId"]').value = '${chamber}'; f.querySelector('[name="startDate"]').value = '${start}'; f.querySelector('[name="endDate"]').value = '${end}'; $('#rentalTermMonths').value = 'custom';`;
+const fillRental = (chamber, start, end) => `const f = $('#rentalFormEl'); f.querySelector('[name="chamberId"]').value = '${chamber}'; f.querySelector('[name="startDate"]').value = '${start}'; f.querySelector('[name="endDate"]').value = '${end}'; $('#rentalTermMonths').value = 'custom'; f.querySelector('[name="monthlyRate"]').value = '500';`;
 const RILEY_CUSTOMER = { key: "c-riley", name: "Riley Brooks", email: "riley.brooks@example.com", phone: "801-555-0192" };
 test("T10d: a chamber already booked on those dates shows the existing confirm; Cancel keeps the form and entries", { skip: SKIP }, async () => {
   await withPage(1280, {}, async (pg) => {
@@ -1041,6 +1041,339 @@ test("T-NF1: every /api/admin/contacts route returns 401 without auth", async ()
     assert.equal(res.headers["Cache-Control"], "no-store");
   }
   assert.deepEqual(mem.db.calls, [], "no storage touched");
+});
+
+// ═════════ Design QA round 1 (PR #46): B1–B5 and decisions ═════════
+// B1 — every text-like field is a real, tappable control.
+test("T14c: every text, date, select and textarea field in the Leads drawers is at least 44x120 px, 16 px type, with a 2 px focus outline at 390 and 320", { skip: SKIP }, async () => {
+  const MEASURE = `const out = []; const sel = '#leadDrawer input:not([type="radio"]):not([type="checkbox"]):not([type="hidden"]):not([type="submit"]):not([type="button"]), #leadDrawer select, #leadDrawer textarea';
+    for (const el of $$(sel)) { if (!el.offsetParent) continue; const r = el.getBoundingClientRect(); el.focus(); const cs = getComputedStyle(el);
+      out.push({ n: el.name || el.id || el.tagName, h: Math.round(r.height), w: Math.round(r.width), fs: parseFloat(cs.fontSize), ow: parseFloat(cs.outlineWidth) || 0, os: cs.outlineStyle, ta: el.tagName === 'TEXTAREA' }); }
+    return out;`;
+  const steps = [
+    ["Add lead", "document.querySelector('#contactsList [data-lead-act=\"add\"]').click();"],
+    ["Add lead (business)", "document.querySelector('#contactsList [data-lead-act=\"add\"]').click(); await new Promise(r => setTimeout(r, 100)); document.querySelector('#leadForm [name=\"type\"][value=\"business\"]').click();"],
+    ["Edit lead", "await openLead('lead-riley'); document.querySelector('#leadDrawer [data-lead-act=\"edit\"]').click();"],
+    ["Log contact", "await openLead('lead-riley'); document.querySelector('#leadDrawer [data-lead-act=\"log\"]').click();"],
+    ["Archive", "await openLead('lead-riley'); document.querySelector('#leadDrawer [data-lead-act=\"archive\"]').click();"],
+    ["Lead detail (notes)", "await openLead('lead-riley');"],
+  ];
+  for (const width of [390, 320]) {
+    for (const [label, step] of steps) {
+      await withPage(width, {}, async (pg) => {
+        await pg.eval(step);
+        await new Promise((r) => setTimeout(r, 200));
+        const fields = await pg.eval(MEASURE);
+        assert.ok(fields.length > 0, `${label}: no fields found`);
+        for (const f of fields) {
+          assert.ok(f.h >= (f.ta ? 88 : 44), `${label} @${width}: ${f.n} is ${f.h}px tall`);
+          assert.ok(f.w >= 120, `${label} @${width}: ${f.n} is ${f.w}px wide`);
+          assert.ok(f.fs >= 16, `${label} @${width}: ${f.n} font ${f.fs}px`);
+          assert.ok(f.ow >= 2 && f.os !== "none", `${label} @${width}: ${f.n} focus outline ${f.ow}px ${f.os}`);
+        }
+      });
+    }
+  }
+});
+
+// B2 — a blank rate on a new convert never saves a $0 rental.
+const convertCustomerReady = async (pg) => {
+  fx.mem.db.customers.push({ ...RILEY_CUSTOMER });
+  await startConvertFromDetail(pg, "lead-riley");
+  await pg.waitFor("txt('#rentalCustomerSummary').includes('riley.brooks@example.com')");
+};
+const rentalPosts = () => fx.bodies.filter((b) => b.method === "POST" && b.p === "/api/admin/rentals");
+test("T10i: a blank rate on a convert shows 'Enter the rate first…', sends nothing and keeps the form and lead link; a typed 0 is allowed", { skip: SKIP }, async () => {
+  await withPage(1280, {}, async (pg) => {
+    await convertCustomerReady(pg);
+    await pg.eval(fillRental("ch2", dayOff(10), dayOff(40)) + " f.querySelector('[name=\"monthlyRate\"]').value = ''; f.requestSubmit();");
+    await pg.waitFor("txt('#toast').includes('Enter the rate first. Pick a rental length to fill it from Pricing, or type it.')");
+    assert.equal(rentalPosts().length, 0, "no POST /api/admin/rentals");
+    assert.equal(await pg.eval("return $('#rentalForm').classList.contains('open');"), true);
+    assert.equal(await rentalVal(pg, "sourceLeadId"), "lead-riley");
+    assert.equal(await rentalVal(pg, "startDate"), dayOff(10));
+    assert.equal(fx.mem.db.contacts.get("lead-riley").status, "active");
+    assert.equal(await pg.eval("return $('#rentalFormEl [name=\"monthlyRate\"]').getAttribute('aria-invalid');"), "true");
+    // A typed 0 is allowed.
+    await pg.eval("const f = $('#rentalFormEl'); f.querySelector('[name=\"monthlyRate\"]').value = '0'; f.requestSubmit();");
+    await pg.waitFor("txt('#leadToast').includes('Converted to booking')", 8000);
+    assert.equal(rentalPosts().length, 1);
+    assert.equal(rentalPosts()[0].body.monthlyRate, "0");
+  });
+  // The normal New rental form is left as it was: a blank rate there is not blocked by this rule.
+  await withPage(1280, { tab: "rentals" }, async (pg) => {
+    const src = await pg.eval("return String(submitRental);");
+    assert.match(src, /data\.sourceLeadId && !data\.id && !data\.historical && String\(data\.monthlyRate/);
+  });
+});
+
+test("T10j: Cancel or an abandoned convert leaves no lead id on the next New rental; a failed save or a 409 Cancel keeps it", { skip: SKIP }, async () => {
+  // Cancel, then + New rental.
+  await withPage(1280, {}, async (pg) => {
+    await startConvertFromDetail(pg, "lead-riley");
+    assert.equal(await rentalVal(pg, "sourceLeadId"), "lead-riley");
+    await pg.eval("cancelRentalForm();");
+    await pg.waitFor("!$('#rentalForm').classList.contains('open')");
+    await pg.eval("toggleForm('rentalForm');");
+    await pg.waitFor("$('#rentalForm').classList.contains('open')");
+    assert.equal(await rentalVal(pg, "sourceLeadId"), "");
+    assert.equal(await pg.eval("return $('#rentalLeadBanner').hidden;"), true);
+  });
+  // Abandoned (form left open, he opens New rental again from the toolbar).
+  await withPage(1280, {}, async (pg) => {
+    await startConvertFromDetail(pg, "lead-riley");
+    await pg.eval("openNewRental ? openNewRental() : toggleForm('rentalForm');");
+    await new Promise((r) => setTimeout(r, 300));
+    assert.equal(await rentalVal(pg, "sourceLeadId"), "", "a fresh New rental carries no lead id");
+  });
+  // Failed save keeps the lead id and the form.
+  await withPage(1280, { mode: {} }, async (pg) => {
+    await convertCustomerReady(pg);
+    fx.mode.failRentalWrites = true;
+    await pg.eval(fillRental("ch2", dayOff(10), dayOff(40)) + " f.querySelector('[name=\"monthlyRate\"]').value = '500'; f.requestSubmit();");
+    await pg.waitFor("txt('#toast').includes(\"Couldn't save the rental\")");
+    assert.equal(await rentalVal(pg, "sourceLeadId"), "lead-riley");
+    assert.equal(await pg.eval("return $('#rentalForm').classList.contains('open');"), true);
+  });
+  // 409 Cancel keeps it (T10d asserts the dialog text); here: the id after Cancel.
+  await withPage(1280, {}, async (pg) => {
+    pg.setDialogAnswer(false);
+    await convertCustomerReady(pg);
+    fx.mem.db.rentals.set("r-jamie2", { id: "r-jamie2", chamberId: "ch3", startDate: dayOff(20), endDate: dayOff(50), status: "scheduled", renter: { name: "Jamie Fake", email: "jamie.fake@example.com" } });
+    await pg.eval(fillRental("ch3", dayOff(25), dayOff(40)) + " f.querySelector('[name=\"monthlyRate\"]').value = '500'; f.requestSubmit();");
+    const end = Date.now() + 4000;
+    while (!pg.dialogs.length && Date.now() < end) await new Promise((r) => setTimeout(r, 50));
+    assert.equal(pg.dialogs.length, 1);
+    await new Promise((r) => setTimeout(r, 200));
+    assert.equal(await rentalVal(pg, "sourceLeadId"), "lead-riley");
+  });
+});
+
+test("T28c: when the Pricing request fails the rate stays empty with no built-in number, the hint reads \"Pricing didn't load. Type the rate.\", and typing a rate lets Save through", { skip: SKIP }, async () => {
+  for (const kind of ["home", "business"]) {
+    await withPage(1280, { mode: { pricingFail: true } }, async (pg) => {
+      fx.mem.db.customers.push({ ...RILEY_CUSTOMER });
+      if (kind === "business") fx.mem.db.contacts.get("lead-riley").type = "business", fx.mem.db.contacts.get("lead-riley").businessName = "Fake Studio";
+      await pg.eval("await loadContacts();");
+      await startConvertFromDetail(pg, "lead-riley");
+      await pg.waitFor("txt('#rentalCustomerSummary').includes('riley.brooks@example.com')");
+      assert.equal(await rentalVal(pg, "monthlyRate"), "", kind);
+      assert.equal(await pg.eval("return txt('#rentalRateHint');"), "Pricing didn't load. Type the rate.", kind);
+      await pg.eval(`const s = $('#rentalTermMonths'); s.value = '3'; s.dispatchEvent(new Event('change', { bubbles: true }));`);
+      assert.equal(await rentalVal(pg, "monthlyRate"), "", "no built-in number after picking a length");
+      assert.equal(await pg.eval("return txt('#rentalRateHint');"), "Pricing didn't load. Type the rate.");
+      await pg.eval("const f = $('#rentalFormEl'); f.querySelector('[name=\"chamberId\"]').value = 'ch2'; f.querySelector('[name=\"startDate\"]').value = '" + dayOff(10) + "'; f.querySelector('[name=\"endDate\"]').value = '" + dayOff(100) + "'; f.requestSubmit();");
+      await pg.waitFor("txt('#toast').includes('Enter the rate first')");
+      assert.equal(rentalPosts().length, 0);
+      await pg.eval("const f = $('#rentalFormEl'); f.querySelector('[name=\"monthlyRate\"]').value = '650'; f.requestSubmit();");
+      await pg.waitFor("txt('#leadToast').includes('Converted to booking')", 8000);
+      assert.equal(rentalPosts().length, 1);
+    });
+  }
+});
+
+// Rate hint only claims "updates when you pick a length" once a length is picked (QA §3 item 6).
+test("T10b2: the rate hint appears only while a length is picked and billing is Monthly", { skip: SKIP }, async () => {
+  await withPage(1280, {}, async (pg) => {
+    fx.mem.db.contacts.get("lead-pat").phone = "801-555-0123";
+    await pg.eval("await loadContacts();");
+    await startConvertFromDetail(pg, "lead-pat");
+    const hintShown = () => pg.eval("const h = $('#rentalRateHint'); return h.hidden ? '' : h.textContent;");
+    assert.equal(await hintShown(), "", "no length yet");
+    await pg.eval(`const s = $('#rentalTermMonths'); s.value = '3'; s.dispatchEvent(new Event('change', { bubbles: true }));`);
+    assert.match(await hintShown(), /^From the Pricing tab business table; updates when you pick a length$/);
+    await pg.eval(`const s = $('#rentalTermMonths'); s.value = 'custom'; s.dispatchEvent(new Event('change', { bubbles: true }));`);
+    assert.equal(await hintShown(), "", "custom end date");
+  });
+});
+
+// B3 — one tap adds the lead as a customer.
+test("T10h: with no matching customer, 'Add <name> as a customer' sends one POST with the lead's name, phone and email; 'Customer added' shows and the record block fills in", { skip: SKIP }, async () => {
+  await withPage(1280, {}, async (pg) => {
+    await startConvertFromDetail(pg, "lead-riley");
+    await pg.waitFor("txt('#rentalFormEl').includes('No customer record found for this person yet. Choose or add one below.')");
+    const btn = await pg.eval("const b = $('#rentalAddLeadCustomer'); return b && b.offsetParent ? { t: b.textContent, primary: b.classList.contains('btn-primary'), h: b.getBoundingClientRect().height } : null;");
+    assert.deepEqual({ t: btn.t, primary: btn.primary }, { t: "Add Riley Brooks as a customer", primary: true });
+    assert.ok(btn.h >= 44);
+    // "Add new customer" (a different person) still opens the customer form, now seeded with email and phone.
+    await pg.eval("addCustomerInline();");
+    assert.deepEqual(await pg.eval("const f = $('#customerFormEl'); return ['name', 'email', 'phone'].map(n => f.querySelector('[name=\"' + n + '\"]').value);"), ["Riley Brooks", "riley.brooks@example.com", "801-555-0192"]);
+    // Saving that form does not blank the renter's phone and email.
+    await pg.eval("$('#customerFormEl').requestSubmit();");
+    await pg.waitFor("txt('#toast').includes('Customer added')");
+    assert.equal(await rentalVal(pg, "renter-phone"), "801-555-0192");
+    assert.equal(await rentalVal(pg, "renter-email"), "riley.brooks@example.com");
+  });
+  await withPage(1280, {}, async (pg) => {
+    await startConvertFromDetail(pg, "lead-riley");
+    await pg.waitFor("$('#rentalAddLeadCustomer') && $('#rentalAddLeadCustomer').offsetParent");
+    fx.bodies.length = 0;
+    await pg.eval("$('#rentalAddLeadCustomer').click();");
+    await pg.waitFor("txt('#toast').includes('Customer added')");
+    const posts = fx.bodies.filter((b) => b.method === "POST" && b.p === "/api/admin/customers");
+    assert.equal(posts.length, 1, "one POST /api/admin/customers");
+    assert.equal(posts[0].body.name, "Riley Brooks");
+    assert.equal(posts[0].body.phone, "801-555-0192");
+    assert.equal(posts[0].body.email, "riley.brooks@example.com");
+    await pg.waitFor("txt('#rentalCustomerSummary').includes('riley.brooks@example.com') && !txt('#rentalCustomerSummary').includes('No customer record')");
+    assert.equal(await rentalVal(pg, "sourceLeadId"), "lead-riley");
+    assert.equal(await pg.eval("const b = $('#rentalAddLeadCustomer'); return !b || !b.offsetParent;"), true, "button gone once a customer matches");
+    // Save no longer shows the missing-customer toast.
+    await pg.eval(fillRental("ch2", dayOff(10), dayOff(40)) + " f.querySelector('[name=\"monthlyRate\"]').value = '500'; f.requestSubmit();");
+    await pg.waitFor("txt('#leadToast').includes('Converted to booking')", 8000);
+    assert.ok(!(await pg.eval("return txt('#toast');")).includes("Choose or add a customer"));
+  });
+  // Failure: the message shows and nothing else changes.
+  await withPage(1280, { mode: { failCustomerWrite: true } }, async (pg) => {
+    await startConvertFromDetail(pg, "lead-riley");
+    await pg.waitFor("$('#rentalAddLeadCustomer') && $('#rentalAddLeadCustomer').offsetParent");
+    const before = await pg.eval("return $('#rentalCustomerSummary').innerText;");
+    await pg.eval("$('#rentalAddLeadCustomer').click();");
+    await pg.waitFor("txt('#toast').includes(\"Couldn't add the customer. Try again.\")");
+    assert.equal(await pg.eval("return $('#rentalCustomerSummary').innerText;"), before);
+    assert.equal(await rentalVal(pg, "sourceLeadId"), "lead-riley");
+    assert.equal(await pg.eval("return $('#rentalForm').classList.contains('open');"), true);
+    assert.equal(fx.mem.db.customers.some((c) => c.name === "Riley Brooks"), false);
+  });
+});
+
+// B4 — the Channel column fits at desktop width.
+test("T22b: at 1280 the Channel column's 'Added from contact form' wraps inside the table card and scrollWidth equals the viewport width", { skip: SKIP }, async () => {
+  await withPage(1280, {}, async (pg) => {
+    const m = await pg.eval(`const card = $('#contactsList table').closest('.table-wrap, .lead-table-wrap, div') || $('#contactsList'); const cr = $('#contactsList table').parentElement.getBoundingClientRect();
+      const cells = $$('#contactsList td.cell-source .last-contacted').filter(e => e.textContent.trim() === 'Added from contact form');
+      return { sw: document.scrollingElement.scrollWidth, vw: innerWidth, n: cells.length, outside: cells.filter(e => { const r = e.getBoundingClientRect(); return r.right > cr.right + 0.5 || r.right > innerWidth; }).length,
+        box: $('#contactsList table').getBoundingClientRect().right, wrap: cr.right, sw2: $('#contactsList table').parentElement.scrollWidth, cw2: $('#contactsList table').parentElement.clientWidth };`);
+    assert.ok(m.n > 0, "a contact-form lead is listed");
+    assert.equal(m.outside, 0, "text inside the card");
+    assert.equal(m.sw, m.vw, "no sideways page scroll");
+    assert.ok(m.sw2 <= m.cw2 + 1, `table card scrolls sideways (${m.sw2} > ${m.cw2})`);
+  });
+});
+
+// B5 — rows from before this release.
+test("T17d: stored rows with no followUpOn: one that arrived 3 days before the cutoff has no date, one that arrived on it is due on its arrival day; rows that already have the field are never changed", async () => {
+  assert.equal(L.LEGACY_FOLLOW_UP_CUTOFF, "2026-11-14", "a literal day string, 14 days before the 2026-11-28 deploy");
+  assert.match(fs.readFileSync(path.join(ROOT, "netlify/functions/_lib/leads.js"), "utf8"), /LEGACY_FOLLOW_UP_CUTOFF = "2026-11-14"/);
+  const old = { id: "old-form", name: "Older Sender", email: "older.sender@example.com", message: "Hi", createdAt: "2026-11-11T17:00:00.000Z" };
+  const onDay = { id: "cutoff-form", name: "Cutoff Sender", email: "cutoff.sender@example.com", message: "Hi", createdAt: "2026-11-14T17:00:00.000Z" };
+  const after = { id: "after-form", name: "After Sender", email: "after.sender@example.com", message: "Hi", createdAt: "2026-11-20T17:00:00.000Z" };
+  const keeps = { id: "keeps", name: "Has Field", email: "has.field@example.com", message: "Hi", createdAt: "2026-11-12T17:00:00.000Z", followUpOn: "2026-12-05" };
+  const keepsNull = { id: "keeps-null", name: "Cleared Field", email: "cleared.field@example.com", message: "Hi", createdAt: "2026-11-20T17:00:00.000Z", followUpOn: null };
+  const n = (row) => L.normalizeLead(row);
+  assert.equal(n(old).followUpOn, null);
+  assert.equal(n(onDay).followUpOn, "2026-11-14");
+  assert.equal(n(after).followUpOn, "2026-11-20");
+  assert.equal(n(keeps).followUpOn, "2026-12-05");
+  assert.equal(n(keepsNull).followUpOn, null, "a stored null is a choice, never rewritten");
+  const ctx = setup({ contacts: [old, onDay, keeps] });
+  const before = JSON.stringify([...ctx.mem.db.contacts.values()]);
+  const res = await ctx.c("GET", BASE, undefined, { view: "active" });
+  assert.equal(JSON.stringify([...ctx.mem.db.contacts.values()]), before, "a list read never writes");
+  assert.equal(res.body.leads.at(-1).id, "old-form", "the dateless old row sorts last in Active");
+  assert.equal(res.body.leads.find((l) => l.id === "old-form").followUpOn, null);
+});
+
+test("T17e: a row named 'Test Person' or with the owner's email and no internal flag is never counted as due; an explicit internal:false still counts", async () => {
+  const day = "2026-11-20T17:00:00.000Z";
+  const rows = [
+    { id: "t1", name: "Test Person", email: "someone@example.com", message: "x", createdAt: day },
+    { id: "t2", name: "Matthew", email: "matthew.bailie+form@gmail.com", message: "x", createdAt: day },
+    { id: "t3", name: "Real Sender", email: "real.sender@example.com", message: "x", createdAt: day },
+    { id: "t4", name: "Test Named Sender", email: "named.sender@example.com", message: "x", createdAt: day, internal: false },
+    { id: "t5", name: "Flagged", email: "flagged@example.com", message: "x", createdAt: day, internal: true },
+  ];
+  const by = Object.fromEntries(rows.map((r) => [r.id, L.normalizeLead(r)]));
+  assert.deepEqual(["t1", "t2", "t3", "t4", "t5"].map((k) => by[k].internal), [true, true, false, false, true]);
+  const ctx = setup({ contacts: rows });
+  const res = await ctx.c("GET", BASE);
+  assert.equal(res.body.due, 2, "only the real sender and the explicit internal:false row");
+  // The same rule the weekly count uses.
+  const { isInternalLead } = require("../netlify/functions/_lib/internal-lead");
+  assert.equal(isInternalLead({ name: rows[0].name, email: rows[0].email }), true);
+  assert.equal(isInternalLead({ name: rows[1].name, email: rows[1].email }), true);
+});
+
+// Decision (j): Matthew's saved Home order is respected.
+test("T17f: a saved Home order with the Leads card in third place keeps it in third; a saved order without it gets it first", { skip: SKIP }, async () => {
+  await withPage(1280, { tab: null, mode: { layout: { "home-operations": ["active-chambers", "reserved-chambers", "leads-follow-up", "bookable-now"] } } }, async (pg) => {
+    const keys = await pg.eval("return $$('[data-sortable=\"home-operations\"] [data-card-key]').map(e => e.dataset.cardKey);");
+    assert.equal(keys.indexOf("leads-follow-up"), 2, keys.join());
+  });
+});
+
+// Decision (p): a name-only edit on a lead that has its own rental request.
+test("T6c: a name-only edit on Riley, who has his own rental request, saves", async () => {
+  const ctx = setup({ contacts: [raw({ id: "riley", name: "Riley Brooks", email: "riley.brooks@example.com", phone: "801-555-0192" })],
+    bookings: [{ id: "b-riley", firstName: "Riley", lastName: "Brooks", email: "riley.brooks@example.com", phone: "801-555-0192", createdAt: atOff(-2), status: "new" }] });
+  const res = await ctx.c("PATCH", `${BASE}/riley`, { name: "Riley J. Brooks" });
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  assert.equal(ctx.mem.db.contacts.get("riley").name, "Riley J. Brooks");
+});
+
+// Strings changed after QA round 1.
+test("T-QA1: history and tag strings from the Product Owner's rulings", async () => {
+  assert.match(fs.readFileSync(path.join(ROOT, "admin-leads.js"), "utf8"), /Test or internal/);
+  assert.doesNotMatch(fs.readFileSync(path.join(ROOT, "admin-leads.js"), "utf8"), /Internal \/ TEST/);
+  assert.match(LX.renderLeadsPanel({ status: "ready", leads: [L.normalizeLead(raw({ id: "i1", name: "Test Person", internal: true }))], view: "active", today: today() }), /Test or internal/);
+  const ctx = setup({ contacts: [raw({ id: "h1", name: "Hist Person", email: "hist.person@example.com", phone: "801-555-0150", status: "not_real", notRealReason: "spam" }), raw({ id: "h2", name: "Dated Person", phone: "801-555-0151", followUpOn: dayOff(3) })] });
+  await ctx.c("PATCH", `${BASE}/h1`, { doNotContact: true });
+  await ctx.c("PATCH", `${BASE}/h1`, { doNotContact: false });
+  await ctx.c("POST", `${BASE}/h1/real`, {});
+  await ctx.c("PATCH", `${BASE}/h2`, { followUpOn: dayOff(9) });
+  await ctx.c("PATCH", `${BASE}/h2`, { followUpOn: "" });
+  const t = (id) => ctx.mem.db.history.filter((e) => e.leadId === id).map((e) => e.text);
+  assert.deepEqual(t("h1"), ["Marked Do not contact", "Contact allowed again", "Marked as a real lead again"]);
+  assert.deepEqual(t("h2"), ["Follow-up set", "Follow-up cleared"]);
+});
+
+// Cosmetic notes (QA §3).
+test("T-QA2: 'Fix n fields' links are underlined; long messages clamp with Show more; the converted detail shows the converted line once; an archive failure shows one error", { skip: SKIP }, async () => {
+  await withPage(390, {}, async (pg) => {
+    await pg.eval("document.querySelector('#contactsList [data-lead-act=\"add\"]').click();");
+    await pg.waitFor("$('#leadForm')");
+    await submit(pg, "leadForm");
+    await pg.waitFor("$('#leadDrawer .notice.err a')");
+    assert.match(await pg.eval("return getComputedStyle($('#leadDrawer .notice.err a')).textDecorationLine;"), /underline/);
+  });
+  await withPage(390, { kind: "long" }, async (pg) => {
+    const m = await pg.eval(`const e = $('.lead-card[data-lead-id="lead-long"] .msg-text'); const b = e.parentElement.querySelector('[data-lead-act="more"]');
+      return { lines: Math.round(e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight)), more: !!b, sw: document.scrollingElement.scrollWidth, vw: innerWidth };`);
+    assert.ok(m.lines <= 3, `message is ${m.lines} lines`);
+    assert.ok(m.more, "Show more");
+    assert.equal(m.sw, m.vw);
+    await pg.eval(`$('.lead-card[data-lead-id="lead-long"] [data-lead-act="more"]').click();`);
+    const lines2 = await pg.eval(`const e = $('.lead-card[data-lead-id="lead-long"] .msg-text'); return e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight);`); assert.ok(lines2 > 4, `expands: ${lines2}`);
+    const email = await pg.eval(`const a = $('.lead-card[data-lead-id="lead-long"] a[href^="mailto:"]'); const c = a.closest('.lead-card').getBoundingClientRect(); const r = a.getBoundingClientRect(); return c.right - r.right;`);
+    assert.ok(email >= 8, `email has ${email}px right padding in the card`);
+  });
+  await withPage(390, { kind: "full", tab: null }, async (pg) => {
+    await pg.eval("document.querySelector('.tab-btn[data-tab=\"contacts\"]').click(); $('[data-lead-view=\"converted\"]').click();");
+    await pg.waitFor("_leadsUi.status === 'ready'");
+    await pg.eval("await openLead('lead-drew');");
+    const t = await pg.eval("return txt('#leadDrawer');");
+    assert.equal((t.match(/Converted to booking/g) || []).length, 1, t.slice(0, 400));
+  });
+  await withPage(1280, {}, async (pg) => {
+    await openDetail(pg, "lead-riley");
+    await clickAct(pg, "archive");
+    await pg.waitFor("$('#leadArchiveForm')");
+    fx.mode.failWrites = true;
+    await pg.eval("document.querySelector('#leadArchiveForm [name=\"reason\"]').click(); document.getElementById('leadArchiveForm').requestSubmit();");
+    await pg.waitFor("txt('#leadDrawer').includes(\"Couldn't archive. Try again.\")");
+    await new Promise((r) => setTimeout(r, 200));
+    assert.ok(!(await pg.eval("return txt('#leadToast');")).includes("Couldn't archive"), "the drawer error is not repeated as a toast");
+  });
+});
+
+test("T-QA3: after a convert save the toast says the lead did not update when the server could not update it", { skip: SKIP }, async () => {
+  await withPage(1280, {}, async (pg) => {
+    await convertCustomerReady(pg);
+    fx.mem.db.fail.putContactRecord = true;
+    await pg.eval(fillRental("ch2", dayOff(3), dayOff(33)) + " f.querySelector('[name=\"monthlyRate\"]').value = '500'; f.requestSubmit();");
+    await pg.waitFor("txt('#leadToast').includes('Rental saved. The lead did not update. Open the lead to check.')", 8000);
+    assert.ok(!(await pg.eval("return txt('#leadToast');")).includes("Converted to booking"));
+  });
 });
 
 test("T-NF2: screenshots come from local fixtures; outside requests are refused", () => {

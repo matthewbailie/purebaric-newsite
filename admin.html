@@ -781,6 +781,7 @@ if (location.hostname === 'localhost' || location.hostname === '127.0.0.1') { tr
             <input type="text" name="renter-state" hidden tabindex="-1" autocomplete="off">
             <div id="rentalCustomerSummary" class="renter-line">—</div>
             <div id="rentalCustomerPick" style="display:none;margin-top:6px;">
+              <div class="tools-row" style="margin-bottom:6px;"><button type="button" class="btn btn-primary btn-sm" id="rentalAddLeadCustomer" hidden style="min-height:44px;" onclick="addLeadAsCustomer()"></button></div>
               <div class="tools-row">
                 <input type="search" id="rentalCustomerLookup" placeholder="Search customers by name, email, or phone" autocomplete="off" style="flex:1;min-width:220px;">
                 <button type="button" class="btn btn-ghost btn-sm" onclick="addCustomerInline()">Add new customer</button>
@@ -3614,6 +3615,13 @@ The Purebaric team</textarea></div>
       toast('Choose or add a customer (with an email or a phone number) for this rental first', true);
       return false;
     }
+    // Convert from Leads: a blank rate would save a $0/mo rental, so it never goes out (a typed 0 is allowed; T10i).
+    if (data.sourceLeadId && !data.id && !data.historical && String(data.monthlyRate == null ? '' : data.monthlyRate).trim() === '') {
+      toast(LX.S.rateFirst, true);
+      const rateEl = form.querySelector('[name="monthlyRate"]');
+      if (rateEl) { rateEl.setAttribute('aria-invalid', 'true'); rateEl.focus(); }
+      return false;
+    }
     try {
       if (data.id) {
         const { id, sourceBookingId, ...patch } = data;
@@ -3638,7 +3646,8 @@ The Purebaric team</textarea></div>
           }
         } else if (createData.sourceLeadId && created.rental?.id) {
           const rentalId = created.rental.id;
-          leadToast('Converted to booking', { action: { label: 'View rental', fn: () => viewRentalDetails(rentalId) } });
+          if (created.convertedLeadId) leadToast('Converted to booking', { action: { label: 'View rental', fn: () => viewRentalDetails(rentalId) } });
+          else leadToast(LX.S.convertLeadNotUpdated, { isErr: true, action: { label: 'View rental', fn: () => viewRentalDetails(rentalId) } });
         } else {
           toast('Rental created');
         }
@@ -4125,7 +4134,8 @@ The Purebaric team</textarea></div>
       // the edit just saved shows up there immediately.
       if (fromRental) {
         // Saving from inside a rental is the one moment its renter details change: copy the saved customer in.
-        setRentalRenter({ name: data.name, email: (data.email || '').trim().toLowerCase(), phone: data.phone,
+        const keep = getRentalRenter(); // a field the customer form left empty keeps the renter's own value (the lead's phone and email)
+        setRentalRenter({ name: data.name, email: ((data.noEmail ? '' : data.email) || (data.noEmail ? '' : keep.email) || '').trim().toLowerCase(), phone: data.phone || keep.phone,
           address: { street: data.street, city: data.city, state: data.state, zip: data.zip } });
       }
       if (typeof refreshRentalCustomerSummary === 'function') refreshRentalCustomerSummary();
@@ -4192,6 +4202,43 @@ The Purebaric team</textarea></div>
       const matched = _customers.find(x => x.email === snap.email);
       if (!matched || String(matched.name || '').trim().toLowerCase() !== snap.name.trim().toLowerCase()) nameEl.value = snap.name;
     }
+    // Email and phone seed too when the customer form's own fields are empty, so saving it never blanks the renter's.
+    const emailEl = document.querySelector('#customerFormEl [name="email"]');
+    const phoneEl = document.querySelector('#customerFormEl [name="phone"]');
+    if (emailEl && !emailEl.value && snap.email) emailEl.value = snap.email;
+    if (phoneEl && !phoneEl.value && snap.phone) phoneEl.value = snap.phone;
+  }
+  // Convert from Leads: when no customer record matches, one tap adds the lead as a customer (T10h).
+  function syncAddLeadCustomerBtn(show) {
+    const b = document.getElementById('rentalAddLeadCustomer');
+    if (!b) return;
+    const on = !!(show && convertLeadIdInForm() && !rentalField('id').value && getRentalRenter().name);
+    b.hidden = !on;
+    if (on) b.textContent = LX.S.addAsCustomer(getRentalRenter().name);
+  }
+  let _addingLeadCustomer = false;
+  async function addLeadAsCustomer() {
+    if (_addingLeadCustomer) return;
+    const snap = getRentalRenter();
+    if (!snap.name) return;
+    const body = { name: snap.name };
+    if (snap.phone) body.phone = snap.phone;
+    if (snap.email) body.email = snap.email;
+    else body.noEmail = true;
+    _addingLeadCustomer = true;
+    const b = document.getElementById('rentalAddLeadCustomer');
+    if (b) b.disabled = true;
+    try {
+      await api('/api/admin/customers', { method: 'POST', body: JSON.stringify(body) });
+      toast('Customer added');
+      await loadCustomers();
+      await refreshRentalCustomerSummary();
+    } catch (err) {
+      toast(LX.S.addCustomerFailed, true);
+    } finally {
+      _addingLeadCustomer = false;
+      if (b) b.disabled = false;
+    }
   }
   function rentalField(name) { return document.querySelector(`#rentalFormEl [name="${name}"]`); }
   function getRentalRenter() {
@@ -4231,6 +4278,7 @@ The Purebaric team</textarea></div>
       pickEl.style.display = show ? '' : 'none';
       if (show) { document.getElementById('rentalCustomerLookup').value = ''; document.getElementById('rentalCustomerLookupMsg').textContent = ''; document.getElementById('rentalCustomerResults').hidden = true; }
     };
+    syncAddLeadCustomerBtn(false);
     if (!key) {
       summaryEl.textContent = 'No customer chosen yet.';
       showPick(true);
@@ -4252,6 +4300,7 @@ The Purebaric team</textarea></div>
     if (!c) {
       summaryEl.innerHTML = `${customerDetailsHtml(snap.name, snap.email, snap.phone, snap.address)}<div>No customer record found for this person yet. Choose or add one below.</div>`;
       showPick(true);
+      syncAddLeadCustomerBtn(true);
       return;
     }
     const addr = customerAddress(c);
@@ -5078,7 +5127,7 @@ The Purebaric team</textarea></div>
       await leadCall(`/api/admin/contacts/${encodeURIComponent(id)}/${action}`, 'POST', body || {});
     } catch (err) {
       if (stayOnFail && _leadSheet) { _leadSheet.failed = true; _leadSheet.saving = false; leadDrawerPaint(); }
-      leadToast(failMsg, { isErr: true });
+      if (!(stayOnFail && _leadSheet)) leadToast(failMsg, { isErr: true });
       return false;
     }
     leadToast(done(lead.name), { undo });
@@ -5180,6 +5229,27 @@ The Purebaric team</textarea></div>
     return el ? el.value : '';
   }
   // The "From lead" line on the New rental form (convert) and on a rental made from a lead (R16).
+  // The rate hint is plain: it names Pricing only while a length is picked, and says so when Pricing didn't load.
+  function refreshLeadRateHint() {
+    const hint = document.getElementById('rentalRateHint');
+    const form = document.getElementById('rentalFormEl');
+    if (!hint || !form) return;
+    const rateEl = form.querySelector('[name="monthlyRate"]');
+    if (!convertLeadIdInForm() || form.querySelector('input[name="id"]').value) { hint.hidden = true; hint.classList.remove('hint-err'); return; }
+    const type = currentRentalType();
+    const loaded = Object.keys((type === 'business' ? _bizPricing : _pricing) || {}).length > 0;
+    const term = document.getElementById('rentalTermMonths').value;
+    const weekly = form.querySelector('[name="rateType"]').value === 'weekly';
+    hint.classList.remove('hint-err');
+    if (!loaded && rateEl && !rateEl.value) { hint.textContent = LX.S.pricingDidntLoad; hint.classList.add('hint-err'); hint.hidden = false; }
+    else if (loaded && term && term !== 'custom' && !weekly) { hint.textContent = type === 'business' ? LX.S.bizRateHint : LX.S.homeRateHint; hint.hidden = false; }
+    else hint.hidden = true;
+    if (rateEl && rateEl.value) rateEl.removeAttribute('aria-invalid');
+  }
+  (function () {
+    const f = document.getElementById('rentalFormEl');
+    if (f) { f.addEventListener('change', () => refreshLeadRateHint()); f.addEventListener('input', () => refreshLeadRateHint()); }
+  })();
   function syncLeadRentalBanner() {
     const box = document.getElementById('rentalLeadBanner');
     const hint = document.getElementById('rentalRateHint');
@@ -5191,14 +5261,14 @@ The Purebaric team</textarea></div>
       const lead = leadById(leadId) || { id: leadId, name: document.querySelector('#rentalFormEl [name="renter-name"]').value };
       box.innerHTML = LX.convertBanner(lead);
       box.hidden = false;
-      if (hint) { hint.textContent = currentRentalType() === 'business' ? LX.S.bizRateHint : LX.S.homeRateHint; hint.hidden = false; }
+      refreshLeadRateHint();
       const rateEl = document.querySelector('#rentalFormEl [name="monthlyRate"]');
       if (rateEl) rateEl.placeholder = 'From Pricing';
       return;
     }
-    if (hint) hint.hidden = true;
+    if (hint) { hint.hidden = true; hint.classList.remove('hint-err'); }
     const rateEl = document.querySelector('#rentalFormEl [name="monthlyRate"]');
-    if (rateEl) rateEl.placeholder = '729';
+    if (rateEl) { rateEl.placeholder = '729'; rateEl.removeAttribute('aria-invalid'); }
     if (rental && rental.sourceLeadId) {
       const lead = leadById(rental.sourceLeadId);
       box.innerHTML = LX.fromLeadHtml(lead || { id: rental.sourceLeadId, name: (rental.renter && rental.renter.name) || '' }) + `<p class="renter-line">${escape(LX.S.returnsHint((lead && lead.name) || (rental.renter && rental.renter.name) || ''))}</p>`;
@@ -5234,6 +5304,7 @@ The Purebaric team</textarea></div>
     const fromDetail = !!(_leadSheet && _leadSheet.kind === 'detail');
     switch (act) {
       case 'open': return openLead(el.dataset.id);
+      case 'more': { const card = el.closest('[data-lead-id]'); const cid = card && card.dataset.leadId; if (!cid) return; _leadsUi.expanded = _leadsUi.expanded || {}; _leadsUi.expanded[cid] = !_leadsUi.expanded[cid]; return renderContacts(); }
       case 'close': case 'close-all': return leadDrawerClose();
       case 'close-form':
         if (_leadSheet && _leadSheet.kind !== 'form' && _leadSheet.from === 'detail') return openLead(_leadSheet.id);
