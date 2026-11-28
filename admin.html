@@ -18,6 +18,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,500;0,9..144,600&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="/admin-leads.css">
 <script>
   // Defensive cleanup: remove any malformed Netlify Identity / GoTrue tokens left in
   // localStorage from previous sessions. Without this, gotrue-js throws a noisy
@@ -72,6 +73,7 @@ if (location.hostname === 'localhost' || location.hostname === '127.0.0.1') { tr
 <script src="/vendor/simplewebauthn-browser.js"></script>
 <script type="text/javascript" src="/rental-dates.js"></script>
 <script src="/admin-utils.js"></script>
+<script src="/admin-leads.js"></script>
 <script src="/dashboard-metrics.js"></script>
 <script src="/dashboard-charts.js"></script>
 <script src="/pricing-defaults.js"></script>
@@ -431,7 +433,7 @@ if (location.hostname === 'localhost' || location.hostname === '127.0.0.1') { tr
       <button class="tab-btn" data-tab="chambers">Chambers</button>
       <button class="tab-btn" data-tab="customers">Customers</button>
       <button class="tab-btn" data-tab="waitlist">Waitlist</button>
-      <button class="tab-btn" data-tab="contacts">Leads</button>
+      <button class="tab-btn" data-tab="contacts" data-title="Leads"><span class="tab-label">Leads</span><span class="lx" id="leadsNavBadge"></span></button>
       <button class="tab-btn" data-tab="reviews">Reviews</button>
       <button class="tab-btn" data-tab="pricing">Pricing &amp; Payments</button>
       <button class="tab-btn" data-tab="servicearea">Service Area</button>
@@ -446,7 +448,7 @@ if (location.hostname === 'localhost' || location.hostname === '127.0.0.1') { tr
 
   <main class="admin-main">
     <div class="admin-topbar">
-      <button class="nav-toggle-btn" aria-label="Open menu" onclick="openNav()">&#9776;</button>
+      <button class="nav-toggle-btn" aria-label="Open menu" onclick="openNav()">&#9776;<span class="menu-badge" id="leadsMenuBadge" aria-hidden="true" hidden></span></button>
       <a href="/" title="Open the public website" style="display:inline-flex;line-height:0;"><img class="topbar-logo" src="/images/logo.png?v=3" alt="Purebaric"></a>
       <span class="topbar-divider" aria-hidden="true"></span>
       <span class="topbar-title" id="topbarTitle">Home</span>
@@ -474,6 +476,7 @@ if (location.hostname === 'localhost' || location.hostname === '127.0.0.1') { tr
       <div id="startEndList"></div>
       <h3 class="inv-heading">Operations</h3>
       <div class="stat-row" data-sortable="home-operations">
+        <button type="button" class="stat-block" data-card-key="leads-follow-up" data-jump-tab="contacts" data-lead-due="1"><div class="stat-label">Leads to follow up</div><div class="stat-val" id="statLeadsDue">No data yet</div><div class="stat-sub">Due today or overdue</div></button>
         <button type="button" class="stat-block" data-card-key="active-chambers" data-jump-tab="chambers"><div class="stat-label">Chambers in use</div><div class="stat-val" id="statActive"></div><div class="stat-sub" id="statActiveSub"></div></button>
         <button type="button" class="stat-block" data-card-key="reserved-chambers" data-jump-tab="rentals"><div class="stat-label">Reserved for upcoming rentals</div><div class="stat-val" id="statReserved"></div><div class="stat-sub" id="statReservedSub"></div></button>
         <button type="button" class="stat-block" data-card-key="bookable-now" data-jump-tab="chambers"><div class="stat-label">Available to book today</div><div class="stat-val" id="statAvailable"></div><div class="stat-sub" id="statAvailableSub"></div></button>
@@ -698,6 +701,9 @@ if (location.hostname === 'localhost' || location.hostname === '127.0.0.1') { tr
         <form id="rentalFormEl" onsubmit="return submitRental(event)">
           <input type="hidden" name="id">
           <input type="hidden" name="sourceBookingId">
+          <!-- Leads convert (R10): text+hidden so form.reset() clears it. -->
+          <input type="text" name="sourceLeadId" hidden tabindex="-1" autocomplete="off">
+          <div class="lx" id="rentalLeadBanner" hidden></div>
           <div class="form-row">
             <div class="form-group"><label>Status</label>
               <select name="status">
@@ -752,7 +758,7 @@ if (location.hostname === 'localhost' || location.hostname === '127.0.0.1') { tr
               </select>
               <div class="renter-line" style="margin-top:4px;">Weekly is for a custom-arranged rental only — never shown on the website.</div>
             </div>
-            <div class="form-group"><label id="rentalRateLabel">Monthly subscription rate ($/month)</label><input type="number" name="monthlyRate" min="0" step="1" placeholder="729"></div>
+            <div class="form-group"><label id="rentalRateLabel">Monthly subscription rate ($/month)</label><input type="number" name="monthlyRate" min="0" step="1" placeholder="729"><div class="renter-line" id="rentalRateHint" style="margin-top:4px;" hidden></div></div>
             <div class="form-group"><label>Upfront amount paid ($)</label><input type="number" name="paidAmount" min="0" step="1"><div class="renter-line" style="margin-top:4px;">Use when the rental was paid in full upfront.</div></div>
           </div>
           <div class="form-row">
@@ -979,7 +985,7 @@ The Purebaric team</textarea></div>
     </section>
 
     <!-- ───── Leads ───── -->
-    <section class="tab-panel" data-panel="contacts">
+    <section class="tab-panel lx" data-panel="contacts">
       <div class="panel-actions">
         <h2>Leads</h2>
       </div>
@@ -1500,6 +1506,8 @@ The Purebaric team</textarea></div>
 </div>
 
 <div class="toast" id="toast"></div>
+<div class="lx lead-toast-wrap"><div class="toast" id="leadToast" role="status" aria-live="polite"></div></div>
+<div class="lx lead-drawer-root" id="leadDrawerRoot" hidden><div class="scrim" data-lead-act="close-all"></div><div class="drawer" id="leadDrawer" role="dialog" aria-modal="true"></div></div>
 
 <script>
   // ───────── Identity ─────────
@@ -1671,6 +1679,7 @@ The Purebaric team</textarea></div>
       const err = new Error(json.message || json.error || `HTTP ${resp.status}`);
       err.code = json.error;
       err.status = resp.status;
+      err.body = json;
       throw err;
     }
     return json;
@@ -1691,7 +1700,7 @@ The Purebaric team</textarea></div>
       document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b === btn));
       document.querySelectorAll('.tab-panel').forEach(p => p.classList.toggle('active', p.dataset.panel === tab));
       const title = document.getElementById('topbarTitle');
-      if (title) title.textContent = btn.textContent;
+      if (title) title.textContent = btn.dataset.title || btn.textContent;
       try { history.replaceState(null, '', tab === 'home' ? location.pathname + location.search : '#' + tab); } catch (e) { /* not critical */ }
       // First visit: ensureTabData below loads the shown sub-tab; later visits load it here if it never was.
       if (tab === 'analytics') showAnalyticsSub(_anSub, { load: _tabDataLoaded.has('analytics') });
@@ -1731,6 +1740,7 @@ The Purebaric team</textarea></div>
     if (id === 'rentalForm') {
       if (typeof syncStripeRow === 'function') syncStripeRow();
       if (typeof syncRentalTermControls === 'function') syncRentalTermControls();
+      if (typeof syncLeadRentalBanner === 'function') syncLeadRentalBanner();
     }
   }
 
@@ -1912,6 +1922,7 @@ The Purebaric team</textarea></div>
       withPanelLoading(['home', 'bookings'], loadBookings),
       withPanelLoading(['home', 'reviews'], loadReviews),
       withPanelLoading(['home', 'chambers', 'rentals'], loadMachines),
+      loadContacts(),
     ]);
     paintStats();
     // Repaint inventory now that chambers, machines, and rentals are all loaded,
@@ -3210,6 +3221,7 @@ The Purebaric team</textarea></div>
       if (s && e) months = monthsBetweenDates(s, e);
     }
     rate.value = months ? rateForRentalMonths(months, biz ? 'business' : 'residential') : '';
+    if (typeof syncLeadRentalBanner === 'function' && convertLeadIdInForm()) syncLeadRentalBanner();
   }
   let _rentalFilter = 'active';
   try { const f = localStorage.getItem('pb_rental_filter'); if (['active', 'scheduled', 'completed', 'cancelled', 'all'].includes(f)) _rentalFilter = f; } catch (e) { /* storage blocked: default is fine */ }
@@ -3344,6 +3356,7 @@ The Purebaric team</textarea></div>
         : `<a href="/api/admin/waiver?rentalId=${r.id}" target="_blank" style="color: var(--terracotta);">View attached waiver</a>`)
       : `Not signed yet (${rentalIsBusiness(r) ? 'business rental agreement and liability waiver' : 'home rental waiver'}) · <button class="btn btn-primary btn-sm" onclick='openWaiverSign(${JSON.stringify(r.id)})'>Sign ${rentalIsBusiness(r) ? 'agreement' : 'waiver'} on this phone</button>`;
     const body = `
+      ${rentalFromLeadRows(r)}
       <div class="modal-row"><strong>Status</strong><div><span class="pill pill-${r.status}">${r.status}</span></div></div>
       <div class="modal-row"><strong>Rental type</strong><div>${rentalIsBusiness(r) ? `Business${r.businessName ? ' · ' + escape(r.businessName) : ''} <span class="renter-line">(business rate and agreement)</span>` : 'Residential (home)'}</div></div>
       ${r.historical ? '<div class="modal-row"><strong>Record</strong><div>Historical rental</div></div>' : ''}
@@ -3394,8 +3407,10 @@ The Purebaric team</textarea></div>
     refreshRentalCustomerSummary();
   }
   function cancelRentalForm() {
+    const fromLead = typeof convertLeadIdInForm === 'function' ? convertLeadIdInForm() : '';
     resetFormPosition('rentalForm', 'rentalFormAnchor');
     toggleForm('rentalForm');
+    if (fromLead) openLead(fromLead);
   }
   function editRental(id) {
     const r = _rentals.find(x => x.id === id);
@@ -3594,6 +3609,11 @@ The Purebaric team</textarea></div>
       toast(data.historical ? 'Add the renter\'s name for this rental first' : 'Choose or add a customer (with an email or a phone number) for this rental first', true);
       return false;
     }
+    // Convert from Leads: the renter is prefilled from the lead, so also require a customer record (T10c).
+    if (data.sourceLeadId && !data.id && !data.historical && !window.PurebaricAdminUtils.findCustomerFor(_customers, getRentalRenter())) {
+      toast('Choose or add a customer (with an email or a phone number) for this rental first', true);
+      return false;
+    }
     try {
       if (data.id) {
         const { id, sourceBookingId, ...patch } = data;
@@ -3616,6 +3636,9 @@ The Purebaric team</textarea></div>
           } else {
             toast('Rental created. GA4 conversion is pending configuration.', true);
           }
+        } else if (createData.sourceLeadId && created.rental?.id) {
+          const rentalId = created.rental.id;
+          leadToast('Converted to booking', { action: { label: 'View rental', fn: () => viewRentalDetails(rentalId) } });
         } else {
           toast('Rental created');
         }
@@ -3623,7 +3646,8 @@ The Purebaric team</textarea></div>
       toggleForm('rentalForm');
       await loadAll();
     } catch (err) {
-      if (err.message !== 'cancelled') toast(err.message, true);
+      // Leads convert: plain words, entries kept (the form stays open).
+      if (err.message !== 'cancelled') toast(data.sourceLeadId && !data.id ? LX.S.convertSaveFailed : err.message, true);
     }
     return false;
   }
@@ -3820,7 +3844,7 @@ The Purebaric team</textarea></div>
       const notesBlock = c.notes
         ? `<div class="renter-line" style="margin-top:0.5rem;color:var(--terracotta);">📝 ${escape(c.notes)}</div>` : '';
       // Customers are grouped by email, else phone, else name (c.key), so everyone can be edited, email or not.
-      const editButton = `<button class="btn btn-ghost btn-sm" onclick='editCustomer(${JSON.stringify(c.key)})'>Edit</button>`;
+      const editButton = `<button class="btn btn-ghost btn-sm" onclick='editCustomer(${JSON.stringify(c.key)})'>Edit</button>${leadNotesButton(c)}`;
       // Collapsed summary: who, what they've paid, and where their rental stands. Tap to expand the full details.
       const today1 = localToday();
       const liveRentals = c.rentals.filter(r => r.status === 'active' || r.status === 'scheduled');
@@ -4313,6 +4337,7 @@ The Purebaric team</textarea></div>
   document.querySelectorAll('.stat-block[data-jump-tab]').forEach(btn => {
     btn.addEventListener('click', () => {
       const target = btn.getAttribute('data-jump-tab');
+      if (btn.dataset.leadDue && typeof _leadsUi === 'object') { _leadsUi.view = 'active'; _leadsUi.due = true; if (typeof renderContacts === 'function') renderContacts(); }
       const tabBtn = document.querySelector(`.tab-btn[data-tab="${target}"]`);
       if (tabBtn) tabBtn.click();
     });
@@ -4364,6 +4389,7 @@ The Purebaric team</textarea></div>
           <div class="row-actions">
             <button class="btn btn-ghost btn-sm" onclick='editWaitlistEntry(${JSON.stringify(w.id)})'>Edit</button>
             <button class="btn btn-ghost btn-sm" onclick='viewWaitlistDetails(${JSON.stringify(w.id)})'>Details</button>
+            ${openLeadButton(w)}
             ${w.status === 'queued' ? `<button class="btn btn-primary btn-sm" onclick='offerHold(${JSON.stringify(w.id)})'>Offer hold</button>` : ''}
             ${w.status !== 'converted' && w.status !== 'expired' ? `<button class="btn btn-primary btn-sm" onclick='convertWaitlistToRental(${JSON.stringify(w.id)})'>→ Rental</button>` : ''}
             <button class="btn btn-ghost btn-sm" onclick='deleteEntry(${JSON.stringify(w.id)})'>Delete</button>
@@ -4615,6 +4641,7 @@ The Purebaric team</textarea></div>
           <div class="row-actions">
             <button class="btn btn-ghost btn-sm" onclick='viewBookingDetails(${JSON.stringify(b.id)})'>Details</button>
             ${b.status !== 'converted' && b.status !== 'rejected' && b.status !== 'archived' ? `<button class="btn btn-primary btn-sm" onclick='convertBookingToRental(${JSON.stringify(b.id)})'>→ Rental</button>` : ''}
+            ${openLeadButton(b)}
             ${b.status !== 'archived' ? `<button class="btn btn-ghost btn-sm" onclick='setBookingStatus(${JSON.stringify(b.id)}, "archived")'>Archive</button>` : `<button class="btn btn-ghost btn-sm" onclick='setBookingStatus(${JSON.stringify(b.id)}, "contacted")'>Unarchive</button>`}
             <button class="btn btn-ghost btn-sm" onclick='deleteBooking(${JSON.stringify(b.id)})'>Delete</button>
           </div>
@@ -4791,15 +4818,492 @@ The Purebaric team</textarea></div>
   }
 
   // ─── Reviews ───
+  // ───────── Leads (product/leads-management spec v4; rules in admin-leads.js and _lib/leads.js) ─────────
+  // Nothing about a lead is written to browser storage; the list lives in memory only.
+  const LX = window.PurebaricLeads;
+  let _leads = null; // null until loaded, and after a failed read (counts then read "No data yet", never 0)
+  const _leadsUi = { status: 'loading', view: 'active', q: '', sort: 'followup', due: false, updatedAt: '' };
+  let _leadSheet = null; // what the drawer shows: { kind, id, ... }
+  function leadToday() { return LX.mtDay(Date.now()); }
+  function leadById(id) { return (_leads || []).find(l => l.id === id) || null; }
+
   async function loadContacts() {
-    const data = await api('/api/admin/contacts');
-    _contacts = data.contacts || [];
+    const firstLoad = !_leads;
+    if (!_leads) { _leadsUi.status = 'loading'; renderContacts(); }
+    try {
+      const data = await api('/api/admin/contacts');
+      _leads = Array.isArray(data.leads) ? data.leads : [];
+      _leadsUi.status = 'ready';
+      _leadsUi.updatedAt = data.updatedAt || new Date().toISOString();
+    } catch (err) {
+      _leads = null;
+      _leadsUi.status = 'error';
+    }
     renderContacts();
+    paintLeadCounts();
+    // First load: lists drawn before the leads arrived get their Open lead / Lead notes buttons (R16).
+    if (firstLoad && _leads) {
+      for (const [rows, fn] of [[_bookings, renderBookings], [_waitlist, renderWaitlist], [_customers, renderCustomers]]) {
+        try { if (rows && rows.length) fn(); } catch (e) { /* that tab hasn't loaded yet */ }
+      }
+    }
   }
   function renderContacts() {
-    const list = document.getElementById('contactsList');
-    list.innerHTML = window.PurebaricAdminUtils.formatContactList(_contacts);
+    const el = document.getElementById('contactsList');
+    if (!el) return;
+    const hadFocus = document.activeElement && document.activeElement.id === 'leadSearch';
+    const caret = hadFocus ? document.activeElement.selectionStart : null;
+    el.innerHTML = LX.renderLeadsPanel({ ..._leadsUi, leads: _leads || [], today: leadToday() });
+    if (hadFocus) {
+      const s = document.getElementById('leadSearch');
+      if (s) { s.focus(); try { s.setSelectionRange(caret, caret); } catch (e) { /* search inputs may refuse */ } }
+    }
   }
+  // Home card + Leads nav badge + phone menu badge: one count (R17).
+  function paintLeadCounts() {
+    const n = _leads ? LX.dueCount(_leads, leadToday()) : null;
+    const val = document.getElementById('statLeadsDue');
+    if (val) { val.textContent = LX.homeCardValue(n); val.classList.toggle('stat-nodata', n == null); }
+    const badge = document.getElementById('leadsNavBadge');
+    if (badge) badge.innerHTML = LX.badgeHtml(n);
+    const menu = document.getElementById('leadsMenuBadge');
+    const toggle = document.querySelector('.nav-toggle-btn');
+    if (menu) { menu.textContent = n ? String(n) : ''; menu.hidden = !n; }
+    if (toggle) toggle.setAttribute('aria-label', n ? `Open menu, ${n} leads to follow up` : 'Open menu');
+  }
+
+  // ─── Drawer ───
+  function leadDrawerOpen(html, labelId) {
+    const root = document.getElementById('leadDrawerRoot');
+    const d = document.getElementById('leadDrawer');
+    d.innerHTML = html;
+    d.setAttribute('aria-labelledby', labelId || '');
+    d.classList.toggle('drawer-wide', !!_leadSheet && _leadSheet.kind === 'detail');
+    root.hidden = false;
+    document.body.classList.add('lead-drawer-open');
+    const first = d.querySelector('h2');
+    if (first) { first.setAttribute('tabindex', '-1'); first.focus({ preventScroll: true }); }
+  }
+  function leadDrawerClose() {
+    _leadSheet = null;
+    const root = document.getElementById('leadDrawerRoot');
+    if (root) root.hidden = true;
+    document.body.classList.remove('lead-drawer-open');
+  }
+  function leadDrawerPaint() {
+    const s = _leadSheet;
+    if (!s) return leadDrawerClose();
+    const lead = s.lead || leadById(s.id);
+    const today = leadToday();
+    if (s.kind === 'detail') return leadDrawerOpen(LX.renderDetail(lead, { status: s.status, today, history: s.history, related: s.related, noteDraft: s.noteDraft, noteError: s.noteError, noteSaving: s.noteSaving, editingNoteId: s.editingNoteId, editDraft: s.editDraft, editError: s.editError }), 'leadDetailTitle');
+    if (s.kind === 'form') return leadDrawerOpen(LX.renderLeadForm({ mode: s.mode, values: s.values, errors: s.errors, notice: s.notice, saving: s.saving, today }), 'leadFormTitle');
+    if (s.kind === 'log') return leadDrawerOpen(LX.renderLogContact(lead, { values: s.values, errors: s.errors, failed: s.failed, saving: s.saving, today, nowLocal: LX.mtLocalInput(Date.now()) }), 'leadLogTitle');
+    if (s.kind === 'archive') return leadDrawerOpen(LX.renderArchive(lead, s), 'leadArchiveTitle');
+    if (s.kind === 'not-real') return leadDrawerOpen(LX.renderNotReal(lead, s), 'leadNotRealTitle');
+    if (s.kind === 'needs') return leadDrawerOpen(LX.renderConvertNeedsContact(lead, s), 'leadConvertTitle');
+  }
+  async function openLead(id) {
+    if (!id) return;
+    if (document.querySelector('.tab-btn.active')?.dataset.tab !== 'contacts') {
+      document.querySelector('.tab-btn[data-tab="contacts"]').click();
+    }
+    _leadSheet = { kind: 'detail', id, status: 'loading', lead: leadById(id) };
+    leadDrawerPaint();
+    try {
+      const data = await api(`/api/admin/contacts/${encodeURIComponent(id)}`);
+      if (!_leadSheet || _leadSheet.id !== id || _leadSheet.kind !== 'detail') return;
+      Object.assign(_leadSheet, { status: 'ready', lead: data.lead, history: data.history || [], related: data.related || { bookings: [], waitlist: [] } });
+    } catch (err) {
+      if (!_leadSheet || _leadSheet.id !== id) return;
+      _leadSheet.status = 'error';
+    }
+    leadDrawerPaint();
+  }
+  function backToLeadOrClose(id) {
+    if (id) openLead(id); else leadDrawerClose();
+  }
+
+  // ─── Toast with Undo (8 s) ───
+  let _leadToastTimer = null;
+  function leadToast(msg, { undo, action, isErr = false, ms } = {}) {
+    const t = document.getElementById('leadToast');
+    if (!t) return toast(msg, isErr);
+    clearTimeout(_leadToastTimer);
+    t.innerHTML = '';
+    const span = document.createElement('span');
+    span.textContent = msg;
+    t.appendChild(span);
+    const add = (label, fn) => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'toast-undo'; b.textContent = label;
+      b.addEventListener('click', () => { t.classList.remove('show'); fn(); });
+      t.appendChild(b);
+    };
+    if (undo) add('Undo', undo);
+    if (action) add(action.label, action.fn);
+    t.classList.toggle('err', !!isErr);
+    t.classList.add('show');
+    _leadToastTimer = setTimeout(() => t.classList.remove('show'), ms || (undo || action ? 8000 : 3200));
+  }
+  async function leadCall(path, method, body) {
+    return api(path, { method, body: body == null ? undefined : JSON.stringify(body) });
+  }
+  // Like api(), but hands back the status and body of a 409 / 400 instead of throwing.
+  async function leadSend(path, method, body) {
+    try {
+      const data = await api(path, { method, body: JSON.stringify(body || {}) });
+      return { ok: true, status: data && data.saved === false ? 200 : 201, body: data };
+    } catch (err) {
+      if (err.status === 409 || err.status === 400) {
+        return { ok: false, status: err.status, body: err.body || { error: err.code } };
+      }
+      return { ok: false, status: err.status || 0, body: null, network: true };
+    }
+  }
+
+  // ─── Add / Edit ───
+  function readLeadForm() {
+    const f = document.getElementById('leadForm');
+    const v = { ...(_leadSheet.values || {}) };
+    if (!f) return v;
+    const val = (n) => { const el = f.querySelector(`[name="${n}"]`); return el ? el.value : v[n]; };
+    const radio = (n) => { const el = f.querySelector(`[name="${n}"]:checked`); return el ? el.value : v[n]; };
+    Object.assign(v, { name: val('name'), channel: val('channel'), email: val('email'), phone: val('phone'), link: val('link'), businessName: val('businessName'), followUpOn: val('followUpOn'), type: radio('type'), paid: radio('paid'), serviceable: radio('serviceable') });
+    if (_leadSheet.mode !== 'edit') Object.assign(v, { firstContactOn: val('firstContactOn'), note: val('note') });
+    return v;
+  }
+  function openLeadForm(mode, id) {
+    const lead = id ? leadById(id) || (_leadSheet && _leadSheet.lead) : null;
+    _leadSheet = { kind: 'form', mode, id: id || null, lead, values: mode === 'edit' && lead ? LX.formFromLead(lead) : LX.blankForm(leadToday()), errors: {}, notice: null };
+    leadDrawerPaint();
+  }
+  async function submitLeadForm(confirm) {
+    const s = _leadSheet;
+    s.values = readLeadForm();
+    s.errors = LX.validateForm(s.values, { today: leadToday(), mode: s.mode });
+    s.notice = null;
+    if (Object.keys(s.errors).length) return leadDrawerPaint();
+    s.saving = true; leadDrawerPaint();
+    const body = LX.formPayload(s.values, s.mode);
+    if (confirm) body.confirm = true;
+    const res = s.mode === 'edit'
+      ? await leadSend(`/api/admin/contacts/${encodeURIComponent(s.id)}`, 'PATCH', body)
+      : await leadSend('/api/admin/contacts', 'POST', body);
+    s.saving = false;
+    if (_leadSheet !== s) return;
+    const notice = LX.noticeFromResponse(res.status, res.body);
+    if (notice) { s.notice = notice; return leadDrawerPaint(); }
+    if (!res.ok && res.status === 400 && res.body && res.body.fields) { s.errors = LX.serverErrors(res.body.fields); return leadDrawerPaint(); }
+    if (!res.ok) { s.notice = { kind: 'failed' }; return leadDrawerPaint(); }
+    const saved = res.body && res.body.lead;
+    leadToast(s.mode === 'edit' ? 'Changes saved' : 'Lead added');
+    await loadContacts();
+    if (s.mode === 'edit' || s.thenConvert) {
+      if (s.thenConvert && saved) return startConvert(saved);
+      return openLead(s.id);
+    }
+    if (saved) { _leadsUi.view = 'active'; _leadsUi.due = false; renderContacts(); }
+    leadDrawerClose();
+  }
+
+  // ─── Notes ───
+  async function addLeadNote() {
+    const s = _leadSheet;
+    const box = document.getElementById('leadNewNote');
+    const text = box ? box.value : '';
+    s.noteDraft = text;
+    if (!text.trim()) { s.noteError = 'empty'; return leadDrawerPaint(); }
+    s.noteError = null; s.noteSaving = true; leadDrawerPaint();
+    try {
+      await leadCall(`/api/admin/contacts/${encodeURIComponent(s.id)}/notes`, 'POST', { text });
+      s.noteDraft = ''; s.noteSaving = false;
+      await loadContacts();
+      return openLead(s.id);
+    } catch (err) {
+      s.noteSaving = false; s.noteError = 'failed'; leadDrawerPaint();
+    }
+  }
+  async function saveLeadNote(noteId) {
+    const s = _leadSheet;
+    const box = document.getElementById('leadEditNote');
+    s.editDraft = box ? box.value : '';
+    if (!s.editDraft.trim()) { s.editError = 'empty'; return leadDrawerPaint(); }
+    try {
+      await leadCall(`/api/admin/contacts/${encodeURIComponent(s.id)}/notes/${encodeURIComponent(noteId)}`, 'PATCH', { text: s.editDraft });
+      s.editingNoteId = null; s.editDraft = null; s.editError = null;
+      await loadContacts();
+      return openLead(s.id);
+    } catch (err) { s.editError = 'failed'; leadDrawerPaint(); }
+  }
+  async function deleteLeadNote(noteId) {
+    const s = _leadSheet;
+    const id = s.id;
+    try {
+      const res = await leadCall(`/api/admin/contacts/${encodeURIComponent(id)}/notes/${encodeURIComponent(noteId)}`, 'DELETE');
+      const note = res.note;
+      leadToast('Note deleted', { undo: async () => {
+        try { await leadCall(`/api/admin/contacts/${encodeURIComponent(id)}/notes`, 'POST', { text: note.text, restore: note }); await loadContacts(); if (_leadSheet && _leadSheet.id === id) openLead(id); }
+        catch (err) { leadToast("Couldn't save the note. Try again.", { isErr: true }); }
+      } });
+      await loadContacts();
+      return openLead(id);
+    } catch (err) { s.noteError = 'failed'; leadDrawerPaint(); }
+  }
+
+  // ─── Log contact ───
+  async function submitLogContact() {
+    const s = _leadSheet;
+    const f = document.getElementById('leadLogForm');
+    const how = f.querySelector('[name="how"]:checked');
+    s.values = { how: how ? how.value : '', at: f.querySelector('[name="at"]').value, note: f.querySelector('[name="note"]').value, followUpOn: f.querySelector('[name="followUpOn"]').value };
+    s.errors = {}; s.failed = false;
+    if (!s.values.how) s.errors.how = 'required';
+    const atIso = s.values.at ? LX.mtLocalToIso(s.values.at) : new Date().toISOString();
+    if (atIso && Date.parse(atIso) > Date.now() + 60000) s.errors.at = 'future';
+    if (Object.keys(s.errors).length) return leadDrawerPaint();
+    s.saving = true; leadDrawerPaint();
+    const res = await leadSend(`/api/admin/contacts/${encodeURIComponent(s.id)}/touches`, 'POST', { how: s.values.how, at: atIso, note: s.values.note, followUpOn: s.values.followUpOn || null });
+    s.saving = false;
+    if (!res.ok && res.status === 400 && res.body && res.body.fields) { s.errors = res.body.fields; return leadDrawerPaint(); }
+    if (!res.ok) { s.failed = true; return leadDrawerPaint(); }
+    leadToast('Contact logged');
+    await loadContacts();
+    openLead(s.id);
+  }
+
+  // ─── Archive / Unarchive / Not real / Do not contact (each undoable) ───
+  async function leadStatusCall(id, action, body, { done, failMsg, undo, stayOnFail }) {
+    const lead = leadById(id) || (_leadSheet && _leadSheet.lead) || { name: '' };
+    try {
+      await leadCall(`/api/admin/contacts/${encodeURIComponent(id)}/${action}`, 'POST', body || {});
+    } catch (err) {
+      if (stayOnFail && _leadSheet) { _leadSheet.failed = true; _leadSheet.saving = false; leadDrawerPaint(); }
+      leadToast(failMsg, { isErr: true });
+      return false;
+    }
+    leadToast(done(lead.name), { undo });
+    await loadContacts();
+    return true;
+  }
+  async function archiveLead(id, reason, note) {
+    const wasDetail = _leadSheet && _leadSheet.from === 'detail';
+    const ok = await leadStatusCall(id, 'archive', { reason: reason || null, note: note || '' }, {
+      done: (n) => `${n} moved to Archived.`, failMsg: LX.S.archiveFailed, stayOnFail: true,
+      undo: () => leadStatusCall(id, 'unarchive', {}, { done: (n) => `${n} moved to Active.`, failMsg: LX.S.unarchiveFailed }),
+    });
+    if (ok) { if (wasDetail) openLead(id); else leadDrawerClose(); }
+  }
+  async function unarchiveLead(id) {
+    const lead = leadById(id) || {};
+    const ok = await leadStatusCall(id, 'unarchive', {}, {
+      done: (n) => `${n} moved to Active.`, failMsg: LX.S.unarchiveFailed,
+      undo: () => leadStatusCall(id, 'archive', { reason: lead.archiveReason || null }, { done: (n) => `${n} moved to Archived.`, failMsg: LX.S.archiveFailed }),
+    });
+    if (ok && _leadSheet && _leadSheet.id === id) openLead(id);
+  }
+  async function notRealLead(id, reason) {
+    const ok = await leadStatusCall(id, 'not-real', { reason }, {
+      done: (n) => `${n} marked not a real lead.`, failMsg: LX.S.saveFailed, stayOnFail: true,
+      undo: () => leadStatusCall(id, 'real', {}, { done: (n) => `${n} is a real lead again.`, failMsg: LX.S.saveFailed }),
+    });
+    if (ok) openLead(id);
+  }
+  async function realLead(id) {
+    const lead = leadById(id) || {};
+    const ok = await leadStatusCall(id, 'real', {}, {
+      done: (n) => `${n} is a real lead again.`, failMsg: LX.S.saveFailed,
+      undo: () => leadStatusCall(id, 'not-real', { reason: lead.notRealReason || 'spam' }, { done: (n) => `${n} marked not a real lead.`, failMsg: LX.S.saveFailed }),
+    });
+    if (ok && _leadSheet && _leadSheet.id === id) openLead(id);
+  }
+  async function setDoNotContact(id, on) {
+    const lead = leadById(id) || (_leadSheet && _leadSheet.lead) || { name: '' };
+    const send = async (v) => leadCall(`/api/admin/contacts/${encodeURIComponent(id)}`, 'PATCH', { doNotContact: v });
+    try { await send(on); } catch (err) { leadToast(LX.S.saveFailed, { isErr: true }); return; }
+    leadToast(on ? `${lead.name} marked Do not contact.` : `${lead.name} can be contacted again.`, { undo: async () => {
+      try { await send(!on); await loadContacts(); if (_leadSheet && _leadSheet.id === id) openLead(id); } catch (err) { leadToast(LX.S.saveFailed, { isErr: true }); }
+    } });
+    await loadContacts();
+    if (_leadSheet && _leadSheet.id === id) openLead(id);
+  }
+
+  // ─── Convert to booking (R10, R28): the real New rental form, prefilled ───
+  async function convertLead(id) {
+    const lead = leadById(id) || (_leadSheet && _leadSheet.lead);
+    if (!lead) return;
+    if (LX.needsContact(lead)) {
+      _leadSheet = { kind: 'needs', id, lead, values: { phone: '', email: '' } };
+      return leadDrawerPaint();
+    }
+    startConvert(lead);
+  }
+  async function submitNeedsContact() {
+    const s = _leadSheet;
+    const f = document.getElementById('leadNeedsForm');
+    s.values = { phone: f.querySelector('[name="phone"]').value.trim(), email: f.querySelector('[name="email"]').value.trim() };
+    s.errors = {}; s.notice = null;
+    if (!s.values.phone && !s.values.email) { s.errors = { phone: 1, email: 1 }; return leadDrawerPaint(); }
+    s.saving = true; leadDrawerPaint();
+    const body = {};
+    if (s.values.phone) body.phone = s.values.phone;
+    if (s.values.email) body.email = s.values.email;
+    const res = await leadSend(`/api/admin/contacts/${encodeURIComponent(s.id)}`, 'PATCH', body);
+    s.saving = false;
+    const notice = LX.noticeFromResponse(res.status, res.body);
+    if (notice) { s.notice = notice; return leadDrawerPaint(); }
+    if (!res.ok && res.status === 400) { s.errors = res.body && res.body.fields || { phone: 1 }; return leadDrawerPaint(); }
+    if (!res.ok) { s.notice = { kind: 'failed' }; return leadDrawerPaint(); }
+    await loadContacts();
+    startConvert(res.body.lead);
+  }
+  async function startConvert(lead) {
+    leadDrawerClose();
+    document.querySelector('.tab-btn[data-tab="rentals"]').click();
+    try { await loadPricing(); } catch (err) { /* rate stays empty; he types it */ }
+    resetFormPosition('rentalForm', 'rentalFormAnchor');
+    document.getElementById('rentalForm').classList.remove('open');
+    populateChamberSelect();
+    toggleForm('rentalForm', LX.convertPrefill(lead, { pricing: { months: _pricing, business: _bizPricing } }));
+    document.getElementById('rentalFormTitle').textContent = 'New rental';
+    document.getElementById('rentalHistorical').checked = false;
+    onRateTypeChange();
+    onRentalTypeChange();
+    refreshRentalCustomerSummary();
+    syncLeadRentalBanner();
+    // Scroll the form's title and "From lead" line clear of the pinned Rentals filter bar.
+    const formCard = document.getElementById('rentalForm');
+    const pin = document.querySelector('.tab-panel.active .pin-bar');
+    window.scrollTo({ top: Math.max(0, formCard.getBoundingClientRect().top + window.scrollY - (pin ? pin.offsetHeight + 8 : 0)) });
+  }
+  function convertLeadIdInForm() {
+    const el = document.querySelector('#rentalFormEl [name="sourceLeadId"]');
+    return el ? el.value : '';
+  }
+  // The "From lead" line on the New rental form (convert) and on a rental made from a lead (R16).
+  function syncLeadRentalBanner() {
+    const box = document.getElementById('rentalLeadBanner');
+    const hint = document.getElementById('rentalRateHint');
+    if (!box) return;
+    const leadId = convertLeadIdInForm();
+    const rentalId = document.querySelector('#rentalFormEl input[name="id"]').value;
+    const rental = rentalId ? _rentals.find(r => r.id === rentalId) : null;
+    if (leadId) {
+      const lead = leadById(leadId) || { id: leadId, name: document.querySelector('#rentalFormEl [name="renter-name"]').value };
+      box.innerHTML = LX.convertBanner(lead);
+      box.hidden = false;
+      if (hint) { hint.textContent = currentRentalType() === 'business' ? LX.S.bizRateHint : LX.S.homeRateHint; hint.hidden = false; }
+      const rateEl = document.querySelector('#rentalFormEl [name="monthlyRate"]');
+      if (rateEl) rateEl.placeholder = 'From Pricing';
+      return;
+    }
+    if (hint) hint.hidden = true;
+    const rateEl = document.querySelector('#rentalFormEl [name="monthlyRate"]');
+    if (rateEl) rateEl.placeholder = '729';
+    if (rental && rental.sourceLeadId) {
+      const lead = leadById(rental.sourceLeadId);
+      box.innerHTML = LX.fromLeadHtml(lead || { id: rental.sourceLeadId, name: (rental.renter && rental.renter.name) || '' }) + `<p class="renter-line">${escape(LX.S.returnsHint((lead && lead.name) || (rental.renter && rental.renter.name) || ''))}</p>`;
+      box.hidden = false;
+      return;
+    }
+    box.hidden = true; box.innerHTML = '';
+  }
+  function rentalFromLeadRows(r) {
+    if (!r || !r.sourceLeadId) return '';
+    const lead = leadById(r.sourceLeadId);
+    const name = (lead && lead.name) || (r.renter && r.renter.name) || '';
+    return `<div class="lx">${LX.fromLeadHtml(lead || { id: r.sourceLeadId, name })}</div><p class="renter-line">${escape(LX.S.returnsHint(name))}</p>`;
+  }
+  function openLeadButton(rec) {
+    const lead = LX.leadForRecord(_leads, rec);
+    return lead ? `<button class="btn btn-ghost btn-sm" type="button" data-lead-act="open" data-id="${escape(lead.id)}">Open lead</button>` : '';
+  }
+  function leadNotesButton(rec) {
+    const lead = LX.leadForRecord(_leads, rec);
+    return lead ? `<button class="btn btn-ghost btn-sm" type="button" data-lead-act="open" data-id="${escape(lead.id)}">Lead notes</button>` : '';
+  }
+
+  // ─── One click handler for every Leads control ───
+  document.addEventListener('click', (e) => {
+    const viewBtn = e.target.closest('[data-lead-view]');
+    if (viewBtn) { _leadsUi.view = viewBtn.dataset.leadView; if (_leadsUi.view !== 'active') _leadsUi.due = false; renderContacts(); return; }
+    const el = e.target.closest('[data-lead-act]');
+    if (!el) return;
+    const act = el.dataset.leadAct;
+    const id = el.dataset.id || (_leadSheet && _leadSheet.id);
+    if (el.tagName === 'A') e.preventDefault();
+    const fromDetail = !!(_leadSheet && _leadSheet.kind === 'detail');
+    switch (act) {
+      case 'open': return openLead(el.dataset.id);
+      case 'close': case 'close-all': return leadDrawerClose();
+      case 'close-form':
+        if (_leadSheet && _leadSheet.kind !== 'form' && _leadSheet.from === 'detail') return openLead(_leadSheet.id);
+        if (_leadSheet && _leadSheet.kind === 'form' && _leadSheet.mode === 'edit') return openLead(_leadSheet.id);
+        return leadDrawerClose();
+      case 'retry': return loadContacts();
+      case 'detail-retry': return openLead(id);
+      case 'due': _leadsUi.due = !_leadsUi.due; return renderContacts();
+      case 'add': return openLeadForm('add');
+      case 'edit': return openLeadForm('edit', id);
+      case 'add-anyway': return submitLeadForm(true);
+      case 'snooze': { const t = document.getElementById(el.dataset.target); if (t) t.value = el.dataset.date; return; }
+      case 'clear-date': { const t = document.getElementById(el.dataset.target); if (t) t.value = ''; return; }
+      case 'log': _leadSheet = { kind: 'log', id, lead: (_leadSheet && _leadSheet.lead) || leadById(id), from: 'detail', values: { how: '', at: LX.mtLocalInput(Date.now()), note: '', followUpOn: '' } }; return leadDrawerPaint();
+      case 'archive': _leadSheet = { kind: 'archive', id, lead: (_leadSheet && _leadSheet.lead) || leadById(id), from: fromDetail ? 'detail' : 'list' }; return leadDrawerPaint();
+      case 'unarchive': return unarchiveLead(id);
+      case 'not-real': _leadSheet = { kind: 'not-real', id, lead: (_leadSheet && _leadSheet.lead) || leadById(id), from: 'detail' }; return leadDrawerPaint();
+      case 'real': return realLead(id);
+      case 'dnc': return setDoNotContact(id, true);
+      case 'allow': return setDoNotContact(id, false);
+      case 'convert': return convertLead(id);
+      case 'add-note': return addLeadNote();
+      case 'edit-note': _leadSheet.editingNoteId = el.dataset.note; _leadSheet.editDraft = null; _leadSheet.editError = null; return leadDrawerPaint();
+      case 'cancel-note': _leadSheet.editingNoteId = null; return leadDrawerPaint();
+      case 'save-note': return saveLeadNote(el.dataset.note);
+      case 'delete-note': return deleteLeadNote(el.dataset.note);
+      case 'view-rental': {
+        const lead = leadById(id) || (_leadSheet && _leadSheet.lead);
+        leadDrawerClose();
+        document.querySelector('.tab-btn[data-tab="rentals"]').click();
+        if (lead && lead.convertedRentalId) setTimeout(() => viewRentalDetails(lead.convertedRentalId), 0);
+        return;
+      }
+      case 'open-customer': {
+        const lead = leadById(id) || (_leadSheet && _leadSheet.lead);
+        leadDrawerClose();
+        document.querySelector('.tab-btn[data-tab="customers"]').click();
+        const box = document.getElementById('customerSearch');
+        if (box && lead) { box.value = lead.email || lead.phone || lead.name; box.dispatchEvent(new Event('input')); }
+        return;
+      }
+      case 'open-tab': leadDrawerClose(); if (typeof closeModal === 'function') closeModal(); return document.querySelector(`.tab-btn[data-tab="${el.dataset.tab}"]`)?.click();
+    }
+  });
+  document.addEventListener('submit', (e) => {
+    const id = e.target && e.target.id;
+    if (!['leadForm', 'leadLogForm', 'leadArchiveForm', 'leadNotRealForm', 'leadNeedsForm'].includes(id)) return;
+    e.preventDefault();
+    if (id === 'leadForm') return submitLeadForm(false);
+    if (id === 'leadLogForm') return submitLogContact();
+    if (id === 'leadNeedsForm') return submitNeedsContact();
+    const reasonEl = e.target.querySelector('[name="reason"]:checked');
+    const reason = reasonEl ? reasonEl.value : '';
+    if (id === 'leadArchiveForm') { _leadSheet.saving = true; return archiveLead(_leadSheet.id, reason, (e.target.querySelector('[name="note"]') || {}).value); }
+    if (id === 'leadNotRealForm') {
+      if (!reason) { _leadSheet.error = true; return leadDrawerPaint(); }
+      _leadSheet.reason = reason; return notRealLead(_leadSheet.id, reason);
+    }
+  });
+  document.addEventListener('change', (e) => {
+    if (e.target.id === 'leadSort') { _leadsUi.sort = e.target.value; return renderContacts(); }
+    if (e.target.name === 'type' && e.target.closest('#leadForm')) { _leadSheet.values = readLeadForm(); return leadDrawerPaint(); }
+  });
+  document.addEventListener('input', (e) => {
+    if (e.target.id === 'leadSearch') { _leadsUi.q = e.target.value; renderContacts(); }
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && _leadSheet) leadDrawerClose();
+  });
+
 
   async function loadReviews() {
     const status = document.getElementById('reviewStatusFilter').value;
@@ -5316,6 +5820,8 @@ The Purebaric team</textarea></div>
       const v = Number(_bizPricing[key]);
       return Number.isFinite(v) && v > 0 ? v : '';
     }
+    // Convert from Leads: the rate comes only from the live Pricing tab; nothing loaded = empty, typed by hand.
+    if (typeof convertLeadIdInForm === 'function' && convertLeadIdInForm() && !Object.keys(_pricing || {}).length) return '';
     return rateForMonths(months);
   }
   const BIZ_PRICING_FALLBACK = Object.assign({}, PB_PRICING_DEFAULTS.business);
@@ -5459,8 +5965,12 @@ The Purebaric team</textarea></div>
     const term = document.getElementById('rentalTermMonths');
     if (!form || !term || !term.value || term.value === 'custom') return;
     const start = form.querySelector('[name="startDate"]').value;
-    if (!start) return;
     const months = Number(term.value);
+    if (!start) {
+      // No start date yet: the rate still follows the chosen length (the end date waits for the start).
+      if (form.querySelector('[name="rateType"]').value !== 'weekly') form.querySelector('[name="monthlyRate"]').value = rateForRentalMonths(months, currentRentalType());
+      return;
+    }
     form.querySelector('[name="endDate"]').value = addMonths(start, months);
     if (form.querySelector('[name="rateType"]').value !== 'weekly') {
       form.querySelector('[name="monthlyRate"]').value = rateForRentalMonths(months, currentRentalType());
@@ -5499,8 +6009,9 @@ The Purebaric team</textarea></div>
   }
   function applyLayoutTo(container) {
     if (!container) return;
-    const keys = _layout[container.dataset.sortable];
+    let keys = _layout[container.dataset.sortable];
     if (!keys || !keys.length) return;
+    if (container.dataset.sortable === 'home-operations' && !keys.includes('leads-follow-up')) keys = ['leads-follow-up', ...keys];
     const cards = [...container.children].filter(c => c.dataset.cardKey);
     window.PurebaricAdminUtils.orderByKeys(cards, keys, c => c.dataset.cardKey).forEach(c => container.appendChild(c));
   }

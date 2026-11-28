@@ -1,5 +1,6 @@
 const { send } = require("./_lib/email");
-const { createContactMessage } = require("./_lib/storage");
+const storage = require("./_lib/storage");
+const { applyFormMessage } = require("./_lib/leads");
 const { leadSourceFields, leadSourceLines } = require("./_lib/lead-source");
 
 const ADMIN_NOTIFY = "matthewbailie@gmail.com";
@@ -15,6 +16,18 @@ function parseBody(event) {
 
 function esc(s) {
   return String(s || "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+}
+
+async function recordFormMessage(incoming) {
+  const rows = await storage.listContactMessages();
+  const soft = async (fn) => { try { return await fn(); } catch { return []; } };
+  const [customers, rentals] = await Promise.all([soft(() => storage.listManualCustomers()), soft(() => storage.listRentals())]);
+  const { lead, history } = applyFormMessage(rows, incoming, { customers, rentals });
+  const saved = (await storage.putContactRecord(lead)) || lead;
+  for (const text of history) {
+    try { await storage.appendLeadHistory(lead.id, { text, by: "Contact form" }); } catch (err) { console.error("lead history", err && err.message); }
+  }
+  return saved;
 }
 
 exports.handler = async (event) => {
@@ -43,11 +56,13 @@ exports.handler = async (event) => {
     // Keep a record of every contact message (Netlify Blobs "contacts"), so
     // inquiries can be counted as real leads by source. A storage failure never
     // blocks the email to the owner.
+    // One row per person (Leads R3): a message from someone already in Leads is appended to that lead
+    // (an archived lead comes back to Active); anyone else becomes a new lead, due today.
     let record = null;
     try {
-      record = await createContactMessage({ name, email, phone, topic, message: message.slice(0, 5000), ...attribution });
+      record = await recordFormMessage({ name, email, phone, topic, message: message.slice(0, 5000), ...attribution });
     } catch (err) {
-      console.error("contact record failed", err);
+      console.error("contact record failed", err && err.message);
     }
     const sourceHtml = leadSourceLines(attribution)
       .map(([k, v]) => `<p><strong>${esc(k)}:</strong> ${esc(v)}</p>`).join("");
@@ -91,3 +106,4 @@ exports.handler = async (event) => {
     };
   }
 };
+exports.recordFormMessage = recordFormMessage;
