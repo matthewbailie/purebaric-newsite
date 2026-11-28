@@ -184,6 +184,15 @@
   status = 200
 
 [[redirects]]
+  from = "/api/admin/contacts"
+  to = "/.netlify/functions/admin-contacts"
+  status = 200
+[[redirects]]
+  from = "/api/admin/contacts/*"
+  to = "/.netlify/functions/admin-contacts/:splat"
+  status = 200
+
+[[redirects]]
   from = "/api/admin/pricing"
   to = "/.netlify/functions/admin-pricing"
   status = 200

@@ -74,6 +74,7 @@ if (location.hostname === 'localhost' || location.hostname === '127.0.0.1') { tr
 <script src="/admin-utils.js"></script>
 <script src="/dashboard-metrics.js"></script>
 <script src="/dashboard-charts.js"></script>
+<script src="/pricing-defaults.js"></script>
 <style>
   body { background: var(--cream-warm); overflow-x: clip; } /* styles.css sets overflow-x:hidden, which makes body a scroll container and silently disables position:sticky; clip hides sideways overflow without that */
   /* ─── Shell + left sidebar navigation ─── */
@@ -125,6 +126,23 @@ if (location.hostname === 'localhost' || location.hostname === '127.0.0.1') { tr
   .data-table tr.row-link { cursor: pointer; }
   .data-table tr.row-link:hover td, .data-table tr.row-link:focus-visible td { background: var(--cream-warm); }
   .data-table tr.row-link:focus-visible { outline: 2px solid var(--terracotta); outline-offset: -2px; }
+  /* Leads list: nowrap the received time only from 640px up, so the date can
+     wrap on a phone and the Contact column is not squeezed. mailto/tel links
+     are underlined by default and use terracotta-deep on cream (5.25:1). */
+  @media (min-width: 640px) {
+    .contacts-list td.contacts-received { white-space: nowrap; }
+  }
+  .contacts-list a.contacts-link {
+    color: var(--terracotta-deep, #8f5538);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+  .contacts-list a.contacts-link:focus-visible {
+    outline: 2px solid var(--terracotta-deep, #8f5538);
+    outline-offset: 2px;
+    border-radius: 2px;
+    box-shadow: var(--focus-ring);
+  }
   .pill { display: inline-block; padding: 0.15rem 0.55rem; border-radius: 999px; font-size: 0.72rem; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; }
   .pill-active   { background: #dbeacd; color: #3d5a26; }
   .pill-available { background: #dbeacd; color: #3d5a26; }
@@ -413,6 +431,7 @@ if (location.hostname === 'localhost' || location.hostname === '127.0.0.1') { tr
       <button class="tab-btn" data-tab="chambers">Chambers</button>
       <button class="tab-btn" data-tab="customers">Customers</button>
       <button class="tab-btn" data-tab="waitlist">Waitlist</button>
+      <button class="tab-btn" data-tab="contacts">Leads</button>
       <button class="tab-btn" data-tab="reviews">Reviews</button>
       <button class="tab-btn" data-tab="pricing">Pricing &amp; Payments</button>
       <button class="tab-btn" data-tab="servicearea">Service Area</button>
@@ -806,6 +825,7 @@ if (location.hostname === 'localhost' || location.hostname === '127.0.0.1') { tr
           <option value="">All statuses</option>
           <option value="new">New</option>
           <option value="lead">Step 1 lead</option>
+          <option value="unfinished-step1">Unfinished step-1 leads > 24h</option>
           <option value="contacted">Contacted</option>
           <option value="approved">Approved</option>
           <option value="rejected">Rejected</option>
@@ -832,6 +852,7 @@ The Purebaric team</textarea></div>
           </div>
         </form>
       </div>
+      <p class="renter-line" id="bookingsUnfinishedSummary" hidden></p>
       <div id="bookingsList"></div>
     </section>
 
@@ -955,6 +976,14 @@ The Purebaric team</textarea></div>
         </div>
       </div>
       <div id="reviewsList"></div>
+    </section>
+
+    <!-- ───── Leads ───── -->
+    <section class="tab-panel" data-panel="contacts">
+      <div class="panel-actions">
+        <h2>Leads</h2>
+      </div>
+      <div id="contactsList"></div>
     </section>
 
     <!-- ───── Pricing ───── -->
@@ -1769,8 +1798,9 @@ The Purebaric team</textarea></div>
   let _bookings = [];
   let _customers = [];
   let _reviews = [];
+  let _contacts = [];
   let _pricing = {};
-  const PRICING_FALLBACK = {1:729,2:659,3:659,4:579,5:579,6:579,7:579,8:579,9:579,10:579,11:579,12:529};
+  const PRICING_FALLBACK = Object.assign({}, PB_PRICING_DEFAULTS.months);
 
   const loadErrorEl = document.getElementById('loadError');
   function showLoadError(html) { loadErrorEl.innerHTML = html; loadErrorEl.hidden = false; }
@@ -1834,6 +1864,7 @@ The Purebaric team</textarea></div>
       notifications: () => Promise.all([loadNotifications(), loadTwilioConfig()]),
       outreach: () => Promise.all([loadOutreach(), loadRoutes(false).catch(() => {})]),
       analytics: () => loadAnalyticsSub(),
+      contacts: () => loadContacts(),
     };
     const loader = loaders[tab];
     if (!loader || (!force && _tabDataLoaded.has(tab))) return;
@@ -2391,7 +2422,7 @@ The Purebaric team</textarea></div>
     const maintTxt = maint.length ? `${maint.length} in maintenance${maint.some(c => c.maintenanceUntil) ? ' (back ' + maint.filter(c => c.maintenanceUntil).map(c => fmtDate(c.maintenanceUntil)).join(', ') + ')' : ''}` : 'none in maintenance';
     document.getElementById('statActiveSub').textContent = maintTxt;
     const bookMode = _deliveryCfg && _deliveryCfg.mode === 'book';
-    const scheduled = (_bookings || []).filter(b => b.bookingMode === 'book' && ['new', 'contacted', 'approved'].includes(b.status) && (b.startDate || '') >= today).length;
+    const scheduled = (_bookings || []).filter(b => b.bookingMode === 'book' && ['new', 'contacted', 'approved'].includes(b.status) && (b.startDate || '') >= today && !window.PurebaricAdminUtils.isStoredInternalLead(b)).length;
     const schedWrap = document.getElementById('statScheduledWrap');
     if (schedWrap) { schedWrap.hidden = !bookMode; document.getElementById('statScheduled').textContent = scheduled; }
     document.getElementById('statAvailable').textContent = available;
@@ -4471,7 +4502,8 @@ The Purebaric team</textarea></div>
   // ─── Bookings ───
   async function loadBookings() {
     const status = document.getElementById('bookingStatusFilter').value;
-    const qs = status ? `?status=${status}` : '';
+    const special = window.PurebaricAdminUtils.UNFINISHED_STEP1_FILTER;
+    const qs = (status && status !== special) ? `?status=${status}` : '';
     const data = await api(`/api/admin/bookings${qs}`);
     _bookings = data.bookings;
     renderBookings();
@@ -4484,10 +4516,16 @@ The Purebaric team</textarea></div>
     // a rental (or rejected, or archived) it's resolved and drops out of the list,
     // unless the owner explicitly filters to that status.
     const filter = document.getElementById('bookingStatusFilter').value;
-    const visible = filter
-      ? _bookings
-      : _bookings.filter(b => b.status !== 'converted' && b.status !== 'rejected' && b.status !== 'archived');
-    // The bulk-email button only makes sense on the archived view.
+    const unfinishedFilter = window.PurebaricAdminUtils.UNFINISHED_STEP1_FILTER;
+    const unfinished = filter === unfinishedFilter
+      ? window.PurebaricAdminUtils.unfinishedStep1Leads(_bookings || [])
+      : null;
+    const visible = unfinished
+      ? unfinished.real.concat(unfinished.internal)
+      : filter
+        ? _bookings
+        : _bookings.filter(b => b.status !== 'converted' && b.status !== 'rejected' && b.status !== 'archived');
+    // The bulk-email button only makes sense on the archived view; hide it on the unfinished view too.
     const emailBtn = document.getElementById('emailArchivedBtn');
     if (emailBtn) {
       const withEmail = visible.filter(b => b.email);
@@ -4497,10 +4535,24 @@ The Purebaric team</textarea></div>
     }
     const emailForm = document.getElementById('archivedEmailForm');
     if (emailForm && filter !== 'archived') { emailForm.classList.remove('open'); emailForm.hidden = true; }
+    const unfinishedSummary = document.getElementById('bookingsUnfinishedSummary');
+    if (unfinishedSummary) {
+      if (unfinished) {
+        unfinishedSummary.hidden = false;
+        unfinishedSummary.textContent = unfinished.count === 1
+          ? '1 unfinished step-1 lead'
+          : `${unfinished.count} unfinished step-1 leads`;
+      } else {
+        unfinishedSummary.hidden = true;
+        unfinishedSummary.textContent = '';
+      }
+    }
     if (!visible.length) {
-      list.innerHTML = `<div class="empty-state">${filter
-        ? 'No rental requests with this status.'
-        : 'No open rental requests. Converted, rejected, and archived requests are hidden — pick a status above to see them.'}</div>`;
+      list.innerHTML = `<div class="empty-state">${unfinished
+        ? 'No unfinished step-1 leads older than 24 hours.'
+        : filter
+          ? 'No rental requests with this status.'
+          : 'No open rental requests. Converted, rejected, and archived requests are hidden — pick a status above to see them.'}</div>`;
       return;
     }
     const rows = visible.map(b => {
@@ -4540,7 +4592,7 @@ The Purebaric team</textarea></div>
           ${bizBadge}
           ${outOfAreaBadge}
           ${leadBadge}
-          ${b.internal ? `<div class="renter-line"><span style="display:inline-block;background:#e6dccd;color:#2b2320;font-size:0.68rem;font-weight:700;text-transform:uppercase;letter-spacing:0.04em;padding:2px 8px;border-radius:999px;">Internal / TEST · not a real lead</span></div>` : ''}
+          ${window.PurebaricAdminUtils.isStoredInternalLead(b) ? `<div class="renter-line"><span style="display:inline-block;background:#e6dccd;color:#2b2320;font-size:0.68rem;font-weight:700;text-transform:uppercase;letter-spacing:0.04em;padding:2px 8px;border-radius:999px;">Internal / TEST · not a real lead</span></div>` : ''}
           ${leadSourceSummary(b) ? `<div class="renter-line">Source: ${escape(leadSourceSummary(b))}</div>` : ''}
           ${routingBadge}
           ${archivedLine}
@@ -4557,8 +4609,14 @@ The Purebaric team</textarea></div>
           </div>
         </td>
       </tr>`;
-    }).join('');
-    list.innerHTML = `<div class="table-wrap"><table class="data-table"><thead><tr><th>Received</th><th>Contact</th><th>Rental request</th><th>Status</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`;
+    });
+    if (unfinished && unfinished.internal.length) {
+      const splitAt = unfinished.real.length;
+      const heading = `<tr><td colspan="5" style="background:#efe6d6;font-size:0.78rem;font-weight:700;text-transform:uppercase;letter-spacing:0.04em;color:#2b2320;">Internal / TEST — not in the partial-lead count</td></tr>`;
+      rows.splice(splitAt, 0, heading);
+    }
+    const rowsHtml = rows.join('');
+    list.innerHTML = `<div class="table-wrap"><table class="data-table"><thead><tr><th>Received</th><th>Contact</th><th>Rental request</th><th>Status</th><th></th></tr></thead><tbody>${rowsHtml}</tbody></table></div>`;
     document.querySelectorAll('.booking-status-sel').forEach(sel => {
       sel.addEventListener('change', async (e) => {
         try {
@@ -4722,6 +4780,16 @@ The Purebaric team</textarea></div>
   }
 
   // ─── Reviews ───
+  async function loadContacts() {
+    const data = await api('/api/admin/contacts');
+    _contacts = data.contacts || [];
+    renderContacts();
+  }
+  function renderContacts() {
+    const list = document.getElementById('contactsList');
+    list.innerHTML = window.PurebaricAdminUtils.formatContactList(_contacts);
+  }
+
   async function loadReviews() {
     const status = document.getElementById('reviewStatusFilter').value;
     const qs = status ? `?status=${status}` : '';
@@ -5222,7 +5290,7 @@ The Purebaric team</textarea></div>
     m = Math.max(1, Math.min(12, parseInt(m, 10) || 1));
     return Number(_pricing[m]) || PRICING_FALLBACK[m];
   }
-  const BIZ_PRICING_FALLBACK = { 1: 979, 2: 979, 3: 881, 4: 881, 5: 881, 6: 832, 7: 832, 8: 832, 9: 832, 10: 832, 11: 832, 12: 783 };
+  const BIZ_PRICING_FALLBACK = Object.assign({}, PB_PRICING_DEFAULTS.business);
   let _bizPricing = {};
   function renderPricing() {
     const draw = (gridId, prefix, table, fallback) => {
@@ -5905,7 +5973,7 @@ The Purebaric team</textarea></div>
       ls ? row('Referrer', ls.referrer) : '',
       ls ? row('Landing page', ls.landingPath) : '',
       ls && ls.firstTouchAt ? row('First visit', new Date(ls.firstTouchAt).toLocaleString()) : '',
-      r.internal ? `<div class="modal-row"><strong>Internal / TEST</strong><div>Yes: excluded from real-lead counts and analytics</div></div>` : '',
+      window.PurebaricAdminUtils.isStoredInternalLead(r) ? `<div class="modal-row"><strong>Internal / TEST</strong><div>Yes: excluded from real-lead counts and analytics</div></div>` : '',
     ].join('');
   }
 
