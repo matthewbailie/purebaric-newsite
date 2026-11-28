@@ -577,7 +577,7 @@
     };
   }
   function convertBanner(lead) {
-    return `<div class="from-lead lx-from-lead">From lead: <a href="#" data-lead-act="open" data-id="${esc(lead.id)}">${esc(lead.name)}</a> · ${S.convertNotesHint}</div>`;
+    return `<div class="from-lead lx-from-lead">From lead: <a href="#" data-lead-act="open" data-id="${esc(lead.id)}">${esc(lead.name)}</a> · ${S.convertNotesHint.replace('(Lead notes)', `(<a href="#" data-lead-act="open" data-id="${esc(lead.id)}">Lead notes</a>)`)}</div>`;
   }
 
   // ───────── Home card and nav badge (R17) ─────────
