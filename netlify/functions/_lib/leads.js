@@ -3,7 +3,7 @@
 // contact-form rows written before this change are read through normalizeLead() and never rewritten
 // on a read (R3: list reads never write). History stores field names, never values (R6).
 const crypto = require("crypto");
-const { isInternalLead } = require("./internal-lead");
+const { isStoredInternalLead } = require("./internal-lead");
 
 const TZ = "America/Denver";
 // Rows saved before the Leads release have no followUpOn. Only those that arrived on or after this literal day
@@ -102,13 +102,8 @@ function typeFromAnswer(row) {
   if (t === "business") return "business";
   return "unset";
 }
-// TEST/internal: an explicit flag wins either way; with no flag, the same rule the weekly lead count uses
-// (constellation isInternal: a "test" name, a test email, or the owner's own address) (T17e).
-function leadIsInternal(row) {
-  if (row.internal === true) return true;
-  if (row.internal === false) return false;
-  return isInternalLead({ name: row.name, firstName: row.firstName, lastName: row.lastName, email: row.email });
-}
+// TEST/internal: one shared helper with constellation (T17e, T17g). An explicit flag wins either way;
+// with no flag, a "test" name, a test email, or the owner's own address.
 // Every stored row (contact-form or manual) as a lead. Pure: never writes back.
 function normalizeLead(row) {
   if (!row || typeof row !== "object" || !row.id) return null;
@@ -142,7 +137,7 @@ function normalizeLead(row) {
     manual: origin === "manual",
     topic: String(row.topic || ""),
     sourcePage: String(landing || ""),
-    internal: leadIsInternal(row),
+    internal: isStoredInternalLead(row),
     createdAt,
     firstContactAt,
     status,

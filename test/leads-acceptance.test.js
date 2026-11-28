@@ -1294,6 +1294,65 @@ test("T17e: a row named 'Test Person' or with the owner's email and no internal 
   assert.equal(isInternalLead({ name: rows[1].name, email: rows[1].email }), true);
 });
 
+test("T17g: a stored contact named 'Test Person' with internal:false is included in the Home due count and the weekly real-lead count (constellation, campaign-leads, admin-metrics); the same name with no flag or internal:true is excluded from both", async () => {
+  const day = "2026-11-20T17:00:00.000Z"; // Friday, America/Denver
+  const counted = { id: "g-counted", name: "Test Person", email: "counted.person@example.com", message: "x", createdAt: day, internal: false };
+  const noFlag = { id: "g-noflag", name: "Test Person", email: "noflag.person@example.com", message: "x", createdAt: day };
+  const flagged = { id: "g-flagged", name: "Test Person", email: "flagged.person@example.com", message: "x", createdAt: day, internal: true };
+  const contacts = [counted, noFlag, flagged];
+
+  // Home due count (Leads).
+  const leads = contacts.map((r) => L.normalizeLead(r));
+  assert.deepEqual(leads.map((l) => [l.id, l.internal]), [["g-counted", false], ["g-noflag", true], ["g-flagged", true]]);
+  assert.equal(L.dueCount(leads, "2026-11-20"), 1);
+  const ctx = setup({ contacts });
+  assert.equal((await ctx.c("GET", BASE)).body.due, 1, "Home due count includes only the explicit internal:false row");
+
+  // Weekly real-lead count: constellation.leadRecords (admin-metrics and campaign-leads both go through this).
+  const C = require("../netlify/functions/_lib/constellation");
+  const recs = C.leadRecords({ contacts });
+  assert.deepEqual(recs.map((r) => r.id).sort(), ["g-counted"], "constellation.leadRecords includes only internal:false");
+  assert.equal(C.isInternal(counted), false);
+  assert.equal(C.isInternal(noFlag), true);
+  assert.equal(C.isInternal(flagged), true);
+
+  const nowMs = Date.parse("2026-11-21T18:00:00.000Z");
+  const cfg = C.loadConfig();
+
+  // campaign-leads
+  const CL = require("../netlify/functions/_lib/campaign-leads");
+  const campaign = CL.buildCampaignReport({
+    contacts, bookings: [], waitlist: [], customers: [], campaigns: [],
+    config: cfg, nowMs, from: "2026-11-16", to: "2026-11-22",
+    stripe: { configured: false, error: null },
+  });
+  assert.equal(campaign.totals.portalRealLeads, 1, "campaign-leads weekly count includes the explicit internal:false row");
+  assert.equal(campaign.internal.realLeads, 2, "the no-flag and internal:true rows stay in the internal count");
+
+  // admin-metrics: buildReport is the function admin-metrics.js calls (C.buildReport).
+  const metrics = C.buildReport({
+    period: "week", date: "2026-11-20", nowMs, config: cfg,
+    contacts, bookings: [], waitlist: [], customers: [], machines: [], rentals: [], subs: [],
+    stripe: { configured: false, error: null },
+  });
+  const real = metrics.rows.find((r) => r.id === "real_leads");
+  assert.ok(real, "admin-metrics report has a Real leads row");
+  assert.equal(real.value, 1, "admin-metrics weekly count includes the explicit internal:false row");
+
+  // One shared helper: a stored flag of true or false wins; the name/email rule runs only when it is absent.
+  const src = (f) => fs.readFileSync(path.join(ROOT, "netlify", "functions", f), "utf8");
+  const helper = src("_lib/internal-lead.js");
+  assert.match(helper, /function isStoredInternalLead/);
+  assert.match(helper, /internal === false/);
+  assert.match(src("_lib/leads.js"), /isStoredInternalLead/);
+  assert.doesNotMatch(src("_lib/leads.js"), /function leadIsInternal/);
+  assert.match(src("_lib/constellation.js"), /isStoredInternalLead/);
+  assert.match(src("admin-metrics.js"), /require\("\.\/_lib\/constellation"\)/);
+  assert.match(src("admin-metrics.js"), /C\.buildReport\(/);
+  assert.match(src("_lib/campaign-leads.js"), /C\.leadRecords\(/);
+  assert.match(src("_lib/campaign-leads.js"), /C\.isInternal\(/);
+});
+
 // Decision (j): Matthew's saved Home order is respected.
 test("T17f: a saved Home order with the Leads card in third place keeps it in third; a saved order without it gets it first", { skip: SKIP }, async () => {
   await withPage(1280, { tab: null, mode: { layout: { "home-operations": ["active-chambers", "reserved-chambers", "leads-follow-up", "bookable-now"] } } }, async (pg) => {

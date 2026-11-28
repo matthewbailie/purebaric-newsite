@@ -16,7 +16,7 @@
 //  - The payload is aggregates only: counts, dollars, dates and labels. No names, emails, phones,
 //    addresses, messages, notes or record ids leave this module.
 
-const { isInternalLead } = require("./internal-lead");
+const { isStoredInternalLead } = require("./internal-lead");
 const { isPlaceholderEmail } = require("./placeholder-email");
 const { subscriptionAmount } = require("./stripe-billing");
 const S = require("./static-metrics");
@@ -148,8 +148,8 @@ function personKey(rec) {
   return "id:" + (rec.kind || "") + ":" + (rec.id || Math.random());
 }
 function isInternal(rec) {
-  if (rec.internal === true) return true;
-  return isInternalLead({ name: rec.name, firstName: rec.firstName, lastName: rec.lastName, email: rec.email });
+  // Explicit stored flag wins (true or false). Name/email rule only when the flag is absent (T17g).
+  return isStoredInternalLead(rec);
 }
 const hasTag = (c, t) => Array.isArray(c.tags) && c.tags.some((x) => String(x).trim().toLowerCase() === t);
 const isPartialBooking = (b) => b.status === "lead" || b.bookingMode === "lead";

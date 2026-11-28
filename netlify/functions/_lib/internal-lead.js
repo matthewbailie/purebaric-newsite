@@ -14,4 +14,19 @@ function isInternalLead({ name = "", firstName = "", lastName = "", email = "", 
   return /(^|[._+\-])test([._+\-]|\d|$)/.test(local || "");
 }
 
-module.exports = { isInternalLead };
+// An explicit stored `internal` flag (true or false) wins in every count (Leads
+// Home due, weekly real-lead counts in constellation / campaign-leads /
+// admin-metrics). The name/email rule above runs only when the flag is absent
+// (T17g). Read-only: never writes the result back.
+function isStoredInternalLead(rec = {}) {
+  if (rec.internal === true) return true;
+  if (rec.internal === false) return false;
+  return isInternalLead({
+    name: rec.name || "",
+    firstName: rec.firstName || "",
+    lastName: rec.lastName || "",
+    email: rec.email || "",
+  });
+}
+
+module.exports = { isInternalLead, isStoredInternalLead };
