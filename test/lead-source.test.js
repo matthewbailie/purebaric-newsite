@@ -179,7 +179,7 @@ test("waitlist-join, area-waitlist and contact-submit persist lead source and an
 
   const contacts = []; const mails = [];
   const cs = loadWithStubs("contact-submit.js", {
-    "_lib/storage": { createContactMessage: async (d) => { const c = { id: "c1", ...d }; contacts.push(c); return c; } },
+    "_lib/storage": { listContactMessages: async () => [], listManualCustomers: async () => [], listRentals: async () => [], appendLeadHistory: async () => {}, putContactRecord: async (d) => { const c = { ...d, id: "c1" }; contacts.push(c); return c; } },
     "_lib/email": { send: async (m) => { mails.push(m); } },
   }).handler;
   const r = await cs(form({ name: "Scott B", email: "scott@example.com", message: "Hi", topic: "Business rental", ...FT, customer_type: "gym", use_case: "business_amenity" }));
@@ -191,7 +191,7 @@ test("waitlist-join, area-waitlist and contact-submit persist lead source and an
 
   // A storage failure never blocks the owner's email.
   const cs2 = loadWithStubs("contact-submit.js", {
-    "_lib/storage": { createContactMessage: async () => { throw new Error("blobs down"); } },
+    "_lib/storage": { listContactMessages: async () => { throw new Error("blobs down"); } },
     "_lib/email": { send: async (m) => { mails.push(m); } },
   }).handler;
   const r2 = await cs2(form({ name: "A", email: "a@example.com", message: "Hi" }));

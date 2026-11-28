@@ -20,6 +20,10 @@ const STORES = {
   bookings: "bookings",
   // Contact-form messages (contact-submit.js), with lead source; see createContactMessage.
   contacts: "contacts",
+  // Append-only lead history (Leads, R5/R6): field names and actions only, never values.
+  leadHistory: "lead-history",
+  // Emails that must never be (re)added to promoList: set by Leads "Do not contact" (R13).
+  promoSuppression: "promoSuppression",
   customers: "customers",
   reviews: "reviews",
   settings: "settings",
@@ -92,6 +96,8 @@ function normalizePromoEmail(email) {
 async function addPromoSubscriber({ email, name, phone, source } = {}) {
   const id = normalizePromoEmail(email);
   if (!id) return null;
+  // Leads "Do not contact" (R13) writes a suppression; a suppressed email is never (re)subscribed.
+  if (await isPromoSuppressed(id)) return null;
   const existing = await getOne(STORES.promoList, id);
   const now = nowIso();
   const rec = {
@@ -107,6 +113,19 @@ async function addPromoSubscriber({ email, name, phone, source } = {}) {
 async function listPromoSubscribers() {
   const all = await listAll(STORES.promoList);
   return all.sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
+}
+async function isPromoSuppressed(email) {
+  const key = normalizePromoEmail(email);
+  if (!key) return false;
+  return !!(await getOne(STORES.promoSuppression, key));
+}
+async function addPromoSuppression(email, reason = "do_not_contact") {
+  const key = normalizePromoEmail(email);
+  if (!key) return null;
+  return putOne(STORES.promoSuppression, { id: key, reason: String(reason).slice(0, 40), createdAt: nowIso() });
+}
+async function listPromoSuppressions() {
+  return listAll(STORES.promoSuppression);
 }
 async function removePromoSubscriber(id) {
   const key = normalizePromoEmail(id);
@@ -343,6 +362,27 @@ async function updateWaitlistEntry(id, patch) {
 //          customerType, useCase, internal, createdAt }
 async function createContactMessage(data) {
   return putOne(STORES.contacts, { id: newId(), createdAt: nowIso(), ...data });
+}
+
+async function getContactRecord(id) {
+  return getOne(STORES.contacts, id);
+}
+async function putContactRecord(rec) {
+  return putOne(STORES.contacts, rec);
+}
+// Lead history: one blob per entry, keyed "<leadId>/<time>-<rand>" so a lead's entries list by prefix.
+async function appendLeadHistory(leadId, { text, by = "Owner" } = {}) {
+  const at = nowIso();
+  const key = `${leadId}/${Date.now().toString().padStart(15, "0")}-${crypto.randomBytes(3).toString("hex")}`;
+  const entry = { id: key, leadId, at, text: String(text || "").slice(0, 200), by };
+  await store(STORES.leadHistory).setJSON(key, entry);
+  return entry;
+}
+async function listLeadHistory(leadId) {
+  const s = store(STORES.leadHistory);
+  const { blobs } = await s.list({ prefix: `${leadId}/` });
+  const items = await Promise.all(blobs.map(({ key }) => s.get(key, { type: "json" })));
+  return items.filter(Boolean).sort((a, b) => String(b.at).localeCompare(String(a.at)));
 }
 
 async function listContactMessages() {
@@ -903,6 +943,13 @@ module.exports = {
   createWaitlistEntry,
   createContactMessage,
   listContactMessages,
+  getContactRecord,
+  putContactRecord,
+  appendLeadHistory,
+  listLeadHistory,
+  isPromoSuppressed,
+  addPromoSuppression,
+  listPromoSuppressions,
   updateWaitlistEntry,
   listBookings,
   getBooking,

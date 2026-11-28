@@ -80,36 +80,53 @@ test("contacts: 401 without auth", async () => {
   assert.match(res.body, /unauthorized/);
 });
 
-test("contacts: newest first, field mapping, and phone omitted when absent", async () => {
-  const { handler } = load(adminOk(), [older, newer]);
+// Leads (spec v4) replaced the #43 read-only list: GET now returns { leads, counts, due, today, updatedAt }.
+// The full lifecycle is covered in test/leads-acceptance.test.js; these keep the #43 basics.
+const loadFull = (rows) => loadWithStubs("admin-contacts.js", {
+  "_lib/storage": {
+    listContactMessages: async () => rows,
+    listWaitlist: async () => [], listBookings: async () => [], listManualCustomers: async () => [], listRentals: async () => [],
+    listPromoSuppressions: async () => [],
+  },
+  "_lib/admin": adminOk(),
+});
+
+test("contacts: field mapping, phone kept as text, message and source page carried", async () => {
+  const { handler } = loadFull([older, newer]);
   const res = await call(handler, "GET", "/api/admin/contacts");
   assert.equal(res.statusCode, 200);
+  assert.equal(res.headers["Cache-Control"], "no-store");
   const body = JSON.parse(res.body);
-  assert.ok(Array.isArray(body.contacts));
-  assert.deepEqual(body.contacts.map((c) => c.id), ["c-new", "c-old"]);
-  const [first, second] = body.contacts;
+  assert.ok(Array.isArray(body.leads));
+  assert.deepEqual(body.leads.map((c) => c.id).sort(), ["c-new", "c-old"]);
+  const first = body.leads.find((c) => c.id === "c-new");
+  const second = body.leads.find((c) => c.id === "c-old");
   assert.equal(first.name, "Alex Test");
   assert.equal(first.email, "alex@test.example");
-  assert.equal("phone" in first, false, "blank phone is omitted");
-  assert.equal(first.message, "Just checking hours.");
-  assert.equal(first.createdAt, "2026-11-27T20:15:00.000Z");
+  assert.equal(first.phone, "", "blank phone stays empty");
+  assert.equal(first.messages[0].text, "Just checking hours.");
+  assert.equal(first.firstContactAt, "2026-11-27T20:15:00.000Z");
   assert.equal(first.sourcePage, "/contact");
   assert.equal(first.internal, true);
   assert.equal(second.phone, "801-555-0100");
   assert.equal(second.sourcePage, "/pricing");
   assert.equal(second.topic, "Question about a rental");
   assert.equal(second.internal, false);
+  assert.equal(second.origin, "form");
 });
 
 test("contacts: empty list", async () => {
-  const { handler } = load(adminOk(), []);
+  const { handler } = loadFull([]);
   const res = await call(handler, "GET", "/api/admin/contacts");
   assert.equal(res.statusCode, 200);
-  assert.deepEqual(JSON.parse(res.body), { contacts: [] });
+  const body = JSON.parse(res.body);
+  assert.deepEqual(body.leads, []);
+  assert.deepEqual(body.counts, { active: 0, archived: 0, converted: 0, not_real: 0 });
+  assert.equal(body.due, 0);
 });
 
 test("contacts: malformed or missing records are skipped or tolerated", async () => {
-  const { handler } = load(adminOk(), [
+  const { handler } = loadFull([
     null,
     "bad",
     { id: "no-date", name: "Sam", email: "sam@example.com", message: "Hi", leadSource: null },
@@ -118,21 +135,20 @@ test("contacts: malformed or missing records are skipped or tolerated", async ()
   ]);
   const res = await call(handler, "GET", "/api/admin/contacts");
   assert.equal(res.statusCode, 200);
-  const { contacts } = JSON.parse(res.body);
-  assert.deepEqual(contacts.map((c) => c.id), ["c-ok", "no-date"]);
-  const undated = contacts.find((c) => c.id === "no-date");
-  assert.equal(undated.createdAt, "");
+  const { leads } = JSON.parse(res.body);
+  assert.deepEqual(leads.map((c) => c.id).sort(), ["c-ok", "no-date"]);
+  const undated = leads.find((c) => c.id === "no-date");
+  assert.equal(undated.firstContactAt, "");
   assert.equal(undated.sourcePage, "");
-  assert.equal("phone" in undated, false);
+  assert.equal(undated.followUpOn, null);
 });
 
-test("contacts: writes and unknown methods are refused", async () => {
-  const { handler } = load(adminOk(), [newer]);
+test("contacts: unknown methods are refused", async () => {
+  const { handler } = loadFull([newer]);
   for (const [method, p] of [
-    ["POST", "/api/admin/contacts"],
-    ["PATCH", "/api/admin/contacts/c-new"],
-    ["DELETE", "/api/admin/contacts/c-new"],
     ["PUT", "/api/admin/contacts"],
+    ["DELETE", "/api/admin/contacts"],
+    ["PATCH", "/api/admin/contacts"],
   ]) {
     const res = await call(handler, method, p, { name: "x" });
     assert.equal(res.statusCode, 405, `${method} ${p}`);
@@ -149,7 +165,7 @@ test("formatContactSubmitted: America/Denver, and empty when the timestamp is mi
 test("formatContactList: empty state", () => {
   const html = formatContactList([]);
   assert.match(html, /empty-state/);
-  assert.match(html, /No contact-form leads yet\./);
+  assert.match(html, /No leads yet\./);
   assert.doesNotMatch(html, /No contact messages yet/);
   assert.doesNotMatch(html, /<table/);
 });
@@ -250,7 +266,7 @@ test("admin Leads labels: nav and heading read Leads, empty state is exact, no h
   const { readFileSync } = require("node:fs");
   const { join } = require("node:path");
   const html = readFileSync(join(__dirname, "..", "admin.html"), "utf8");
-  assert.match(html, /data-tab="contacts">Leads<\/button>/);
+  assert.match(html, /data-tab="contacts" data-title="Leads"><span class="tab-label">Leads<\/span>/);
   assert.match(html, /data-panel="contacts"/);
   const start = html.indexOf('data-panel="contacts"');
   const panel = html.slice(start, html.indexOf("</section>", start) + 10);

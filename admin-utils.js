@@ -114,7 +114,7 @@
   // (see test/admin-contacts.test.js).
   function formatContactList(contacts) {
     const rows = Array.isArray(contacts) ? contacts.filter((c) => c && typeof c === 'object') : [];
-    if (!rows.length) return '<div class="empty-state">No contact-form leads yet.</div>';
+    if (!rows.length) return '<div class="empty-state">No leads yet.</div>';
     const body = rows.map((c) => {
       const email = String(c.email || '').trim();
       const phone = String(c.phone || '').trim();

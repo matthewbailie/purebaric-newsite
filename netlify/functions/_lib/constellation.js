@@ -16,7 +16,7 @@
 //  - The payload is aggregates only: counts, dollars, dates and labels. No names, emails, phones,
 //    addresses, messages, notes or record ids leave this module.
 
-const { isInternalLead } = require("./internal-lead");
+const { isStoredInternalLead } = require("./internal-lead");
 const { isPlaceholderEmail } = require("./placeholder-email");
 const { subscriptionAmount } = require("./stripe-billing");
 const S = require("./static-metrics");
@@ -148,8 +148,8 @@ function personKey(rec) {
   return "id:" + (rec.kind || "") + ":" + (rec.id || Math.random());
 }
 function isInternal(rec) {
-  if (rec.internal === true) return true;
-  return isInternalLead({ name: rec.name, firstName: rec.firstName, lastName: rec.lastName, email: rec.email });
+  // Explicit stored flag wins (true or false). Name/email rule only when the flag is absent (T17g).
+  return isStoredInternalLead(rec);
 }
 const hasTag = (c, t) => Array.isArray(c.tags) && c.tags.some((x) => String(x).trim().toLowerCase() === t);
 const isPartialBooking = (b) => b.status === "lead" || b.bookingMode === "lead";
@@ -169,7 +169,11 @@ function leadRecords({ bookings = [], waitlist = [], customers = [], contacts = 
     if (!hasTag(c, "lead")) continue;
     out.push({ kind: "customer", id: c.id, at: c.createdAt, email: c.email, phone: c.phone, name: c.name, internal: c.internal, outOfArea: hasTag(c, "out-of-area"), sourced: hasLeadSource(c) || (c.tags || []).some((t) => /^source-/i.test(String(t))), raw: c });
   }
-  for (const m of contacts) out.push({ kind: "contact", id: m.id, at: m.createdAt, email: m.email, phone: m.phone, name: m.name, internal: m.internal, outOfArea: false, sourced: hasLeadSource(m), raw: m });
+  // Leads (R25): a lead counts in the week of its first contact (edits never move it); Not real never counts.
+  for (const m of contacts) {
+    if (!m || m.status === "not_real") continue;
+    out.push({ kind: "contact", id: m.id, at: m.firstContactAt || m.createdAt, email: m.email, phone: m.phone, name: m.name, internal: m.internal, outOfArea: false, sourced: hasLeadSource(m), raw: m });
+  }
   const dated = out.filter((r) => r.at);
   if (keepInternal) return dated.map((r) => ({ ...r, isInternal: isInternal(r) }));
   return dated.filter((r) => !isInternal(r));

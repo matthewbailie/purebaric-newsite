@@ -1,4 +1,30 @@
-const { listRentals, createRental, updateRental, findRentalConflict, listBookings, updateBooking, store, STORES } = require("./_lib/storage");
+const { listRentals, createRental, updateRental, findRentalConflict, listBookings, updateBooking, store, STORES, getRental, getContactRecord, putContactRecord, appendLeadHistory } = require("./_lib/storage");
+const leads = require("./_lib/leads");
+
+// Leads R10: a rental saved from "Convert to booking" carries sourceLeadId; the lead moves to Converted.
+async function convertSourceLead(leadId, rentalId) {
+  const row = await getContactRecord(leadId);
+  if (!row) return false;
+  const { lead } = leads.markConverted(row, rentalId);
+  await putContactRecord(lead);
+  try { await appendLeadHistory(leadId, { text: "Converted to booking" }); } catch (err) { console.error("lead history", err && err.message); }
+  return true;
+}
+// Cancelling or deleting that rental returns the lead to its prior state ("Returned to Active", T10f).
+async function returnSourceLead(rental) {
+  if (!rental || !rental.sourceLeadId) return false;
+  try {
+    const row = await getContactRecord(rental.sourceLeadId);
+    const back = row && leads.revertConversion(row, rental.id);
+    if (!back) return false;
+    await putContactRecord(back);
+    try { await appendLeadHistory(rental.sourceLeadId, { text: "Returned to Active" }); } catch (err) { console.error("lead history", err && err.message); }
+    return true;
+  } catch (err) {
+    console.error("lead return failed", err && err.message);
+    return false;
+  }
+}
 const { requireAuth, parseBody, parsePathSegments, json } = require("./_lib/admin");
 const { isStale, runBillingSync } = require("./_lib/stripe-billing-job");
 
@@ -120,8 +146,14 @@ exports.handler = async (event, context) => {
         rentalType: cleanRentalType(body.rentalType),
         businessName: cleanRentalType(body.rentalType) === "business" ? cleanBusinessName(body.businessName) : "",
       };
+      const sourceLeadId = typeof body.sourceLeadId === "string" && body.sourceLeadId.trim() ? body.sourceLeadId.trim().slice(0, 80) : null;
+      if (sourceLeadId) rentalData.sourceLeadId = sourceLeadId;
       buildPaymentPatch(body, rentalData);
       const rental = await createRental(rentalData);
+      let convertedLeadId = null;
+      if (sourceLeadId) {
+        try { if (await convertSourceLead(sourceLeadId, rental.id)) convertedLeadId = sourceLeadId; } catch (err) { console.error("lead convert failed", err && err.message); }
+      }
 
       // Auto-link the originating request so a fulfilled booking doesn't linger
       // in the "Rental requests" queue when the rental is created directly (not
@@ -141,7 +173,7 @@ exports.handler = async (event, context) => {
           linkedBookingId = matches[0].id;
         }
       }
-      return json(201, { rental, linkedBookingId });
+      return json(201, { rental, linkedBookingId, convertedLeadId });
     }
 
     if (method === "PATCH" && id) {
@@ -203,6 +235,7 @@ exports.handler = async (event, context) => {
 
       const updated = await updateRental(id, patch);
       if (!updated) return json(404, { error: "not_found" });
+      if (patch.status === "cancelled") await returnSourceLead(updated);
       return json(200, { rental: updated });
     }
 
@@ -210,11 +243,14 @@ exports.handler = async (event, context) => {
       // ?hard=true permanently removes the rental from storage (lost forever).
       // Without the flag, sets status to "cancelled" so it stays in history.
       if (q.hard === "true") {
+        const before = await getRental(id).catch(() => null);
         await store(STORES.rentals).delete(id);
+        await returnSourceLead(before);
         return json(200, { ok: true, deleted: id });
       }
       const updated = await updateRental(id, { status: "cancelled" });
       if (!updated) return json(404, { error: "not_found" });
+      await returnSourceLead(updated);
       return json(200, { rental: updated });
     }
 
