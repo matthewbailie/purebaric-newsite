@@ -692,6 +692,13 @@ function lbClose(){document.getElementById('lb').hidden=true;}
 function lbGo(d,e){if(e)e.stopPropagation();lbi=(lbi+d+LBI.length)%LBI.length;lbShow();}
 function lbBackdrop(e){if(e.target && e.target.id==='lb')lbClose();}
 document.addEventListener('keydown',function(e){var lb=document.getElementById('lb');if(lb.hidden)return;if(e.key==='Escape')lbClose();else if(e.key==='ArrowLeft')lbGo(-1);else if(e.key==='ArrowRight')lbGo(1);});
+(function(){
+  var box=document.getElementById('lb'); if(!box)return;
+  var sx=null,sy=null;
+  box.style.touchAction='pan-y';
+  box.addEventListener('touchstart',function(e){var n=e.target;if(n&&(n.tagName==='BUTTON'||(n.closest&&n.closest('button')))){sx=sy=null;return;}var t=e.changedTouches[0];sx=t.clientX;sy=t.clientY;},{passive:true});
+  box.addEventListener('touchend',function(e){if(sx===null)return;var t=e.changedTouches[0],dx=t.clientX-sx,dy=t.clientY-sy;sx=sy=null;if(Math.abs(dx)>40&&Math.abs(dx)>Math.abs(dy))lbGo(dx<0?1:-1,e);},{passive:true});
+})();
 
 /* hero carousel (auto crossfade + dots; pauses for reduced motion) */
 (function(){
@@ -707,11 +714,23 @@ document.addEventListener('keydown',function(e){var lb=document.getElementById('
   function restart(){if(timer)clearInterval(timer);if(slides[idx]&&slides[idx].tagName==='VIDEO')return;start();}
   var hv=document.getElementById('heroVideo');
   if(hv){hv.addEventListener('ended',function(){go(idx+1);restart();});var hs=hv.querySelector('source');if(hs)hs.addEventListener('error',function(){if(slides[idx]===hv){go(idx+1);restart();}});}
-  // swipe left or right anywhere on the photo to change slides (touch and pen; mouse drags are ignored)
+  // swipe left or right on the hero to change slides (touch and pen; mouse drags are ignored).
+  // Horizontal swipes also work on Charity's video, except on the native control bar so seeking still works.
+  // Dots and the gallery pill keep their own taps. touch-action:pan-y keeps vertical page scroll.
   var wrap=slides[0].parentElement, sx=null, sy=null;
   wrap.style.touchAction='pan-y';
-  wrap.addEventListener('touchstart',function(e){if(e.target&&e.target.tagName==='VIDEO'){sx=null;sy=null;return;}var t=e.changedTouches[0];sx=t.clientX;sy=t.clientY;},{passive:true});
-  wrap.addEventListener('touchend',function(e){if(sx===null)return;if(e.target&&e.target.tagName==='VIDEO'){sx=sy=null;return;}var t=e.changedTouches[0],dx=t.clientX-sx,dy=t.clientY-sy;sx=sy=null;if(Math.abs(dx)>40&&Math.abs(dx)>Math.abs(dy)){go(idx+(dx<0?1:-1));restart();}},{passive:true});
+  function heroSwipeIgnore(e,t){
+    var n=e.target;
+    if(!n)return false;
+    if(n.tagName==='BUTTON'||(n.closest&&n.closest('button')))return true;
+    if(n.tagName==='VIDEO'){
+      var r=n.getBoundingClientRect();
+      if(t.clientY>r.bottom-56)return true;
+    }
+    return false;
+  }
+  wrap.addEventListener('touchstart',function(e){var t=e.changedTouches[0];if(heroSwipeIgnore(e,t)){sx=sy=null;return;}sx=t.clientX;sy=t.clientY;},{passive:true});
+  wrap.addEventListener('touchend',function(e){if(sx===null)return;var t=e.changedTouches[0],dx=t.clientX-sx,dy=t.clientY-sy;sx=sy=null;if(Math.abs(dx)>40&&Math.abs(dx)>Math.abs(dy)){go(idx+(dx<0?1:-1));restart();}},{passive:true});
   if(slides[0]&&slides[0].tagName==='VIDEO'){go(0);}else{start();}
 })();
 
