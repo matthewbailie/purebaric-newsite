@@ -1,5 +1,6 @@
 // Home hero carousel and "View all photos" lightbox: swipe on a phone must
-// move through the slides, including when the first slide is Charity's video.
+// move through the slides, including swipe from the room photo to Charity's video
+// and from the video (slide 2) to the next photo. The swipe handlers ignore the video control bar.
 // The handlers live in the inline script on index.html.
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
@@ -143,16 +144,17 @@ function swipe(target, x1, y1, x2, y2) {
 }
 
 function boot() {
-  const video = el("video", { id: "heroVideo", className: "slide active" });
+  const photo = el("img", { className: "slide active", src: "/images/real-lying-home-hero.webp" });
+  const video = el("video", { id: "heroVideo", className: "slide" });
   const photos = [
-    el("img", { className: "slide", src: "/images/real-lying-home-hero.webp" }),
-    el("img", { className: "slide", src: "/images/chamber-den.webp" }),
+    photo,
+    el("img", { className: "slide", src: "/images/real-lying-hero-woman-machines.webp" }),
     el("img", { className: "slide", src: "/images/chamber-homegym.webp" }),
   ];
   const dots = el("div", { id: "heroDots", className: "hero-dots" });
   const pill = el("button", { className: "gallery-pill" });
   const hero = el("div", { className: "hero" });
-  for (const n of [video, ...photos, dots, pill]) hero.appendChild(n);
+  for (const n of [photo, video, photos[1], photos[2], dots, pill]) hero.appendChild(n);
 
   const lbImg = el("img", { id: "lbImg", className: "lb-img" });
   const lbCount = el("div", { id: "lbCount", className: "lb-count" });
@@ -181,9 +183,22 @@ function boot() {
     body: root,
   };
 
+  const timers = {};
+  let timerSeq = 0;
+  const setInterval = (fn) => {
+    timerSeq += 1;
+    timers[timerSeq] = fn;
+    return timerSeq;
+  };
+  const clearInterval = (id) => {
+    delete timers[id];
+  };
+
   const window = {
     matchMedia: (q) => ({ matches: /prefers-reduced-motion:\s*reduce/.test(q), media: q, addListener() {}, addEventListener() {} }),
     document,
+    setInterval,
+    clearInterval,
   };
 
   const lightboxSrc = html.match(/\/\* photo lightbox \*\/[\s\S]*?(?=\/\* hero carousel)/);
@@ -191,7 +206,7 @@ function boot() {
   assert.ok(lightboxSrc, "photo lightbox script is in index.html");
   assert.ok(heroSrc, "hero carousel script is in index.html");
 
-  const ctx = { document, window, window, console, LBI: undefined, lbi: undefined, lbShow: undefined, lbOpen: undefined, lbClose: undefined, lbGo: undefined, lbBackdrop: undefined };
+  const ctx = { document, window, console, LBI: undefined, lbi: undefined, lbShow: undefined, lbOpen: undefined, lbClose: undefined, lbGo: undefined, lbBackdrop: undefined, setInterval, clearInterval };
   vm.createContext(ctx);
   vm.runInContext(lightboxSrc[0] + "\n" + heroSrc[0], ctx);
   assert.ok(dots.children.length >= 4, "hero IIFE should create a dot for each slide");
@@ -202,34 +217,59 @@ function activeIndex(hero) {
   return hero.children.filter((n) => n.classList.contains("slide")).findIndex((n) => n.classList.contains("active"));
 }
 
-test("hero carousel swipe left on Charity's video advances to the next slide", () => {
-  const { video, hero } = boot();
-  assert.equal(activeIndex(hero), 0, "first slide is the video");
-  assert.equal(hero.children[0].tagName, "VIDEO");
-  // a clear horizontal swipe across the middle of the video, well above the control bar
-  swipe(video, 260, 120, 100, 120);
-  assert.equal(activeIndex(hero), 1, "swipe left on the video must show the first photo");
+test("hero carousel starts on the room photo, then Charity's video, then the remaining photos", () => {
+  const { video, photos, hero } = boot();
+  assert.equal(hero.children[0].tagName, "IMG");
+  assert.equal(hero.children[0].src, "/images/real-lying-home-hero.webp");
+  assert.equal(hero.children[1], video);
+  assert.equal(hero.children[2].src, "/images/real-lying-hero-woman-machines.webp");
+  assert.equal(activeIndex(hero), 0, "first slide is the room photo");
+  assert.ok(photos[0].classList.contains("active"));
+  assert.ok(!video.classList.contains("active"));
 });
 
-test("hero carousel swipe left on a photo slide advances to the next photo", () => {
-  const { video, photos, hero, dots } = boot();
-  dispatch(dots.children[1], "click", { target: dots.children[1] });
-  assert.equal(activeIndex(hero), 1);
+test("hero carousel swipe left on the room photo (slide 0) advances to Charity's video (slide 1)", () => {
+  const { photos, video, hero } = boot();
+  assert.equal(activeIndex(hero), 0);
   swipe(photos[0], 260, 120, 100, 120);
+  assert.equal(activeIndex(hero), 1, "swipe left on the photo must show the video");
+  assert.ok(video.classList.contains("active"));
+});
+
+test("hero carousel swipe left on Charity's video at slide 1 advances to the next photo (slide 2)", () => {
+  const { video, hero, dots } = boot();
+  dispatch(dots.children[1], "click", { target: dots.children[1] });
+  assert.equal(activeIndex(hero), 1, "video is slide 1");
+  assert.equal(hero.children[1].tagName, "VIDEO");
+  // a clear horizontal swipe across the middle of the video, well above the control bar
+  swipe(video, 260, 120, 100, 120);
+  assert.equal(activeIndex(hero), 2, "swipe left on the video must show the next photo");
+  assert.match(hero.children[2].src, /real-lying-hero-woman-machines\.webp$/);
+});
+
+test("hero carousel swipe left on a later photo slide advances to the next photo", () => {
+  const { photos, hero, dots } = boot();
+  dispatch(dots.children[2], "click", { target: dots.children[2] });
   assert.equal(activeIndex(hero), 2);
+  swipe(photos[1], 260, 120, 100, 120);
+  assert.equal(activeIndex(hero), 3);
 });
 
 test("hero carousel vertical swipe on the video does not change slides", () => {
-  const { video, hero } = boot();
+  const { video, hero, dots } = boot();
+  dispatch(dots.children[1], "click", { target: dots.children[1] });
+  assert.equal(activeIndex(hero), 1);
   swipe(video, 200, 80, 200, 200);
-  assert.equal(activeIndex(hero), 0);
+  assert.equal(activeIndex(hero), 1);
 });
 
 test("hero carousel swipe on the video control bar does not change slides", () => {
-  const { video, hero } = boot();
+  const { video, hero, dots } = boot();
+  dispatch(dots.children[1], "click", { target: dots.children[1] });
+  assert.equal(activeIndex(hero), 1);
   // default mock video is 250 px tall; the native control bar is the bottom 56 px
   swipe(video, 260, 220, 100, 220);
-  assert.equal(activeIndex(hero), 0);
+  assert.equal(activeIndex(hero), 1);
 });
 
 test("lightbox swipe left shows the next photo in LBI", () => {
@@ -237,8 +277,8 @@ test("lightbox swipe left shows the next photo in LBI", () => {
   ctx.lbOpen(0);
   assert.equal(lb.hidden, false);
   assert.match(lbImg.src, /real-lying-home-hero\.webp$/);
-  assert.equal(lbCount.textContent, "1 / 6");
+  assert.equal(lbCount.textContent, "1 / 7");
   swipe(lbImg, 260, 400, 100, 400);
-  assert.match(lbImg.src, /chamber-den\.webp$/);
-  assert.equal(lbCount.textContent, "2 / 6");
+  assert.match(lbImg.src, /real-lying-hero-woman-machines\.webp$/);
+  assert.equal(lbCount.textContent, "2 / 7");
 });

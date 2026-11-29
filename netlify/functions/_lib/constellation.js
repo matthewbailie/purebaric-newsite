@@ -323,6 +323,15 @@ function reportRange(period, date, nowMs) {
   return { from: b.start, to: b.complete ? b.end : mtDayOfMs(asOfMs(b, nowMs)) };
 }
 
+
+// One shared weekly (or any range) real-lead count: same rule as the tree, the
+// Monday scorecard, and any Home weekly figure. firstContactAt week; not_real
+// and isStoredInternalLead already applied inside leadRecords.
+function weeklyRealLeadCount(input, { from, to } = {}) {
+  const leads = dedupeLeads(leadRecords(input));
+  return leads.filter((l) => l.firstDay >= from && l.firstDay <= to).length;
+}
+
 // ───────── Config ─────────
 // The keys every config must carry; anything else (targets, baselines, notes) is optional and may be null.
 const REQUIRED_METRICS = ["payingRentals", "mrr", "januaryTermEnds", "newPaidStarts", "realLeads", "leadToRental", "cpl", "cac",
@@ -572,7 +581,7 @@ module.exports = {
   PERIODS, STATUS_LABEL,
   mtDayOfMs, mtMidnightMs, addDays, periodBounds, asOfMs,
   monthlyRate, payingAt, stripeSnapshot, newPaidStarts,
-  personKey, leadRecords, dedupeLeads, isPartialBooking, isInternal, hasTag, firstPaidStartByEmail, reachedRental,
+  personKey, leadRecords, dedupeLeads, weeklyRealLeadCount, isPartialBooking, isInternal, hasTag, firstPaidStartByEmail, reachedRental,
   deadlineStatus, flowStatus, loadConfig, buildReport, formatMt, lastUpdated,
   manualSpend, liveCost, periodSpend, spendLine, reportRange,
 };

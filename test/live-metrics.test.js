@@ -145,9 +145,9 @@ test("Proof-reader edits (@7e812fc): thin-rate notes, spend-days wording, page-n
   assert.match(one.cpl.note, /Google \$7\.00 \(entered by hand for 1 day\) \+ Meta \$0\.00 \(no spend entered yet\)/);
   assert.doesNotMatch(one.cpl.note, /for 0 days/);
   const html = fs.readFileSync(path.join(__dirname, "..", "admin.html"), "utf8");
-  for (const str of ["'Google Analytics: live.'", "'Meta spend: live.'", `"Couldn't read Meta, so Meta spend is entered by hand."`, "'Meta spend is entered by hand.'"]) assert.ok(html.includes(str), str);
+  // The OKRs tab now uses the signed tree range line and source banners instead of the old source-status sentence.
   for (const gone of ["Not live: press Refresh to read again.", "Google Analytics: live read.", "Meta spend: live read.", "hand-entered amount"]) assert.ok(!html.includes(gone), gone);
-  assert.equal((html.match(/\$\{d\.updated\.label\}\. Refresh to update\./g) || []).length, 2);
+  assert.equal((html.match(/\$\{d\.updated\.label\}\. Refresh to update\./g) || []).length, 1);
 });
 
 test("collecting-since note follows the config date once set", () => {
@@ -403,23 +403,24 @@ test("admin-campaigns: ads_name action saves through the list; admin-campaign-le
 });
 
 // ───────── admin.html ─────────
-test("admin.html: asterisk, footnote, Last updated, static editor, MT stamp on Analytics & Data; no portal log buttons", () => {
+test("admin.html: asterisk, footnote, Last updated, MT stamp on Analytics & Data; no portal log buttons; OKR tab has no static editor", () => {
   const html = fs.readFileSync(path.join(__dirname, "..", "admin.html"), "utf8");
-  assert.match(html, /function mxLabel\(r\) \{ return r\.static \? r\.label \+ ' \*' : r\.label; \}/);
-  assert.match(html, /<p class="mx-static-foot" id="mxStaticFoot"><\/p>/);
   assert.ok(html.includes(`<p class="mx-static-foot" id="lcStaticFoot">${FOOT}</p>`));
-  assert.match(html, /mxStamp\(r\.lastUpdated\)/);
-  assert.match(html, /'\/api\/admin\/metrics-static', \{ method: 'POST'/);
   assert.match(html, /timeZone: 'America\/Denver', month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' \}\) \+ ' MT'/);
   assert.match(html, /' · Last updated ' \+ escape\(when\)/);
   assert.doesNotMatch(html, /' · updated ' \+ escape\(when\)/);
   assert.doesNotMatch(html, /Google Analytics and ads are not connected on this tab yet/);
   assert.match(html, /<h3 class="inv-heading">Campaign list \*<\/h3>/);
   assert.match(html, /name="adsCampaignName"/);
+  // T10b: the OKRs tab no longer has a typed-value form or a POST to metrics-static. The endpoint may remain.
+  assert.doesNotMatch(html, /mxSaveStatic|mxStaticFoot|id="mxOkr"/);
+  assert.doesNotMatch(html, /\/api\/admin\/metrics-static', \{ method: 'POST'/);
   for (const gone of ["Log renewal check-in", "Log first reply", "firstContactedAt"]) assert.ok(!html.includes(gone), gone);
   for (const f of fs.readdirSync(FN).filter((x) => x.endsWith(".js"))) assert.ok(!fs.readFileSync(path.join(FN, f), "utf8").includes("firstContactedAt"), f);
   // Nothing new goes into browser storage.
-  const metricsJs = html.slice(html.indexOf("function mxLabel"), html.indexOf("async function loadTraffic"));
+  const start = html.indexOf("// ───────── OKRs, KPIs, and Metrics");
+  const metricsJs = html.slice(start, html.indexOf("async function loadTraffic", start));
+  assert.ok(start > 0 && metricsJs.length > 0);
   assert.doesNotMatch(metricsJs, /localStorage|sessionStorage|document\.cookie/);
 });
 

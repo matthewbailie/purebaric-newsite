@@ -1,0 +1,979 @@
+/* OKR tree view — scoped under .an-okrs so it does not restyle the rest of admin. */
+/* Layout and status colors follow the Nov 27 signed design (design/okr-tree-view/styles.css). */
+
+/* Design tokens used by this stylesheet. styles.css does not define the status /
+   card / field tokens, so without these the tree renders unstyled (no card
+   borders, no status pills, broken info buttons) on the live admin tab too. */
+:is(.an-okrs, .okr-fixture) {
+  --cream: #f7f2ea;
+  --cream-warm: #efe7db;
+  --cream-card: #fffdf9;
+  --sand: #e0d4be;
+  --line: #e6dccd;
+  --terracotta: #b8654d;
+  --terracotta-deep: #9a4f3a;
+  --action: #9a4f3a;
+  --ink: #2b2320;
+  --muted: #6f635b;
+  --stone: #3a3530;
+  --ok-bg: #ebf2da;
+  --ok-text: #4b6529;
+  --behind-bg: #fbeae5;
+  --behind-text: #9a4f3a;
+  --thin-bg: #f4e7df;
+  --thin-text: #5b3a10;
+  --warn-bg: #fbf3e6;
+  --warn-text: #5b3a10;
+  --warn-border: #8a5a1f;
+  --field-border: #857769;
+  --focus: #2b2320;
+  --font-display: "Outfit", "Inter", system-ui, sans-serif;
+  --font-sans: "Inter", system-ui, sans-serif;
+  color: var(--ink);
+  font-family: var(--font-sans);
+  background: var(--cream);
+}
+:is(.an-okrs, .okr-fixture),
+:is(.an-okrs, .okr-fixture) * { box-sizing: border-box; }
+
+
+/* Period control (design .seg / .seg-period). Live admin already has a page-level
+   .seg rule; these tokens apply inside the tree and the screenshot fixture. */
+:is(.an-okrs, .okr-fixture) .seg {
+  display: inline-flex;
+  border: 1px solid var(--field-border);
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--cream);
+}
+:is(.an-okrs, .okr-fixture) .seg button {
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  min-height: 36px;
+  padding: 5px 12px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+:is(.an-okrs, .okr-fixture) .seg button.on {
+  background: var(--ink);
+  color: #fff;
+}
+:is(.an-okrs, .okr-fixture) .seg-period {
+  display: inline-flex;
+  flex-wrap: wrap;
+  width: max-content;
+  max-width: 100%;
+}
+
+:is(.an-okrs, .okr-fixture) .skip-link {
+  position: absolute;
+  left: 0.75rem;
+  top: -40px;
+  z-index: 100;
+  background: var(--cream);
+  color: var(--ink);
+  padding: 0.4rem 0.7rem;
+  border-radius: 4px;
+}
+:is(.an-okrs, .okr-fixture) .skip-link:focus { top: 0.75rem; }
+
+:is(.an-okrs, .okr-fixture) .range-line {
+  margin: 0.35rem 0 0;
+  color: var(--stone);
+  font-size: 0.95rem;
+}
+:is(.an-okrs, .okr-fixture) .updated-line,
+:is(.an-okrs, .okr-fixture) .include-note {
+  margin: 0.25rem 0 0;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+
+/* ── Tree ── */
+:is(.an-okrs, .okr-fixture) .tree { margin-top: 1.25rem; }
+:is(.an-okrs, .okr-fixture) .tree-hint {
+  margin: 0 0 0.85rem;
+  color: var(--stone);
+  font-size: 0.95rem;
+}
+
+:is(.an-okrs, .okr-fixture) .tree-board {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+:is(.an-okrs, .okr-fixture) .branch {
+  background: transparent;
+  min-width: 0;
+}
+
+:is(.an-okrs, .okr-fixture) .branch-title {
+  font-family: var(--font-display);
+  font-size: 0.85rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin: 0 0 0.5rem;
+}
+
+:is(.an-okrs, .okr-fixture) .level-label {
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin: 1rem 0 0.45rem;
+}
+
+:is(.an-okrs, .okr-fixture) .kid-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  margin: 0;
+  padding: 0.15rem 0 0 0.85rem;
+  border-left: 2px solid var(--field-border);
+  list-style: none;
+}
+:is(.an-okrs, .okr-fixture) .kid-group .kid-group {
+  margin-top: 0.5rem;
+  margin-left: 0.15rem;
+}
+
+/* Node cards */
+:is(.an-okrs, .okr-fixture) .node,
+:is(.an-okrs, .okr-fixture) .node-static {
+  display: flex;
+  flex-direction: column;
+  text-decoration: none;
+  color: inherit;
+  background: var(--cream-card);
+  border: 1px solid var(--field-border);
+  border-radius: 12px;
+  padding: 0.85rem 0.95rem 0.8rem;
+  min-height: 44px;
+  position: relative;
+  overflow-wrap: anywhere;
+}
+:is(.an-okrs, .okr-fixture) a.node:hover { background: var(--cream); }
+:is(.an-okrs, .okr-fixture) a.node:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+:is(.an-okrs, .okr-fixture) .node-kr { border-left: 4px solid var(--terracotta-deep); padding-left: calc(0.95rem - 3px); }
+:is(.an-okrs, .okr-fixture) .node-guard { border-left: 4px solid var(--stone); padding-left: calc(0.95rem - 3px); }
+
+:is(.an-okrs, .okr-fixture) .eyebrow {
+  margin: 0 0 0.2rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+:is(.an-okrs, .okr-fixture) .node h3,
+:is(.an-okrs, .okr-fixture) .node-static h3 {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 1.05rem;
+  line-height: 1.3;
+  margin: 0;
+  color: var(--ink);
+}
+:is(.an-okrs, .okr-fixture) .node-kr h3,
+:is(.an-okrs, .okr-fixture) .node-guard h3 { font-size: 1.15rem; }
+
+:is(.an-okrs, .okr-fixture) .value-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.4rem 0.6rem;
+  margin-top: 0.35rem;
+}
+:is(.an-okrs, .okr-fixture) .value {
+  font-variant-numeric: tabular-nums;
+  font-size: 1.35rem;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--ink);
+}
+:is(.an-okrs, .okr-fixture) .node-kr .value,
+:is(.an-okrs, .okr-fixture) .node-guard .value { font-size: 1.55rem; }
+:is(.an-okrs, .okr-fixture) .value-sm { font-size: 1.1rem; }
+
+:is(.an-okrs, .okr-fixture) .sample {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--muted);
+  letter-spacing: 0.02em;
+}
+
+:is(.an-okrs, .okr-fixture) .target,
+:is(.an-okrs, .okr-fixture) .node-note {
+  margin: 0.3rem 0 0;
+  font-size: 0.85rem;
+  color: var(--stone);
+  line-height: 1.4;
+}
+:is(.an-okrs, .okr-fixture) .node-note { color: var(--muted); }
+
+:is(.an-okrs, .okr-fixture) .feeds {
+  margin: 0.3rem 0 0;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+:is(.an-okrs, .okr-fixture) .status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  margin-top: 0.45rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  line-height: 1.3;
+  padding: 0.2rem 0.55rem;
+  border-radius: 999px;
+  width: max-content;
+  max-width: 100%;
+}
+:is(.an-okrs, .okr-fixture) .status-icon { font-size: 0.85em; speak: never; }
+:is(.an-okrs, .okr-fixture) .status-behind { background: var(--behind-bg); color: var(--behind-text); }
+:is(.an-okrs, .okr-fixture) .status-ok { background: var(--ok-bg); color: var(--ok-text); }
+:is(.an-okrs, .okr-fixture) .status-thin { background: var(--thin-bg); color: var(--thin-text); }
+:is(.an-okrs, .okr-fixture) .status-open { background: var(--cream-warm); color: var(--stone); }
+:is(.an-okrs, .okr-fixture) .status-missing { background: var(--cream-warm); color: var(--muted); font-weight: 500; }
+:is(.an-okrs, .okr-fixture) .status-guardrail { background: var(--cream-warm); color: var(--stone); }
+:is(.an-okrs, .okr-fixture) .source-cite {
+  margin: 0.25rem 0 0;
+  font-size: 0.75rem;
+  color: var(--muted);
+  line-height: 1.35;
+}
+
+:is(.an-okrs, .okr-fixture) .drill-link {
+  display: block;
+  margin-top: 0.5rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--terracotta-deep);
+}
+
+:is(.an-okrs, .okr-fixture) .event-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  margin: 0;
+  padding: 0.15rem 0 0 0.85rem;
+  border-left: 2px solid var(--field-border);
+  list-style: none;
+}
+:is(.an-okrs, .okr-fixture) .event {
+  background: var(--cream);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 0.55rem 0.75rem;
+  font-size: 0.85rem;
+}
+:is(.an-okrs, .okr-fixture) .event-name {
+  font-weight: 600;
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-size: 0.8rem;
+  color: var(--ink);
+}
+:is(.an-okrs, .okr-fixture) .event-meta {
+  margin: 0.15rem 0 0;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+/* Strip */
+:is(.an-okrs, .okr-fixture) .strip {
+  margin-top: 1.75rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--line);
+}
+:is(.an-okrs, .okr-fixture) .strip h2 {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 1.05rem;
+  margin: 0 0 0.75rem;
+  color: var(--ink);
+}
+:is(.an-okrs, .okr-fixture) .strip-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+:is(.an-okrs, .okr-fixture) .strip-card {
+  background: var(--cream);
+  border: 1px solid var(--field-border);
+  border-radius: 12px;
+  padding: 0.9rem 1rem;
+}
+:is(.an-okrs, .okr-fixture) .strip-card h3 {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 0.98rem;
+  margin: 0 0 0.35rem;
+}
+:is(.an-okrs, .okr-fixture) .strip-card p {
+  margin: 0.25rem 0 0;
+  font-size: 0.88rem;
+  color: var(--stone);
+  line-height: 1.45;
+}
+:is(.an-okrs, .okr-fixture) .strip-card p:first-of-type { margin-top: 0; }
+
+:is(.an-okrs, .okr-fixture) .footnotes {
+  margin: 1.35rem 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+:is(.an-okrs, .okr-fixture) .footnotes li { margin: 0 0 0.45rem; max-width: 52rem; }
+:is(.an-okrs, .okr-fixture) .footnotes li:last-child { margin-bottom: 0; }
+
+/* Breadcrumb / back */
+:is(.an-okrs, .okr-fixture) .back-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0.25rem 0;
+  margin: 0 0 0.35rem;
+  color: var(--terracotta-deep);
+  font-weight: 600;
+  font-size: 0.95rem;
+  text-decoration: none;
+}
+:is(.an-okrs, .okr-fixture) .back-link:hover { text-decoration: underline; }
+:is(.an-okrs, .okr-fixture) .drill-header { margin: 0.25rem 0 1rem; }
+:is(.an-okrs, .okr-fixture) .drill-header h2 {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 1.35rem;
+  margin: 0 0 0.35rem;
+  letter-spacing: -0.02em;
+}
+
+/* States */
+:is(.an-okrs, .okr-fixture) .state-panel {
+  background: var(--cream);
+  border: 1px solid var(--field-border);
+  border-radius: 12px;
+  padding: 2rem 1.25rem;
+  text-align: center;
+  margin-top: 1.5rem;
+}
+:is(.an-okrs, .okr-fixture) .state-panel h2 {
+  font-family: var(--font-display);
+  font-size: 1.2rem;
+  margin: 0 0 0.4rem;
+}
+:is(.an-okrs, .okr-fixture) .state-panel p {
+  margin: 0 auto;
+  max-width: 28rem;
+  color: var(--stone);
+  font-size: 0.95rem;
+}
+:is(.an-okrs, .okr-fixture) .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  min-width: 44px;
+  margin-top: 1rem;
+  padding: 0.5rem 1.15rem;
+  border: none;
+  border-radius: 8px;
+  background: var(--action);
+  color: #fff;
+  font-family: inherit;
+  font-size: 0.95rem;
+  font-weight: 700;
+  cursor: default;
+}
+:is(.an-okrs, .okr-fixture) .btn:focus-visible { outline-offset: 3px; }
+
+:is(.an-okrs, .okr-fixture) .loading-status {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.85rem;
+  margin-top: 1.5rem;
+  color: var(--stone);
+  font-size: 0.95rem;
+}
+:is(.an-okrs, .okr-fixture) .spinner {
+  width: 28px;
+  height: 28px;
+  border: 3px solid var(--sand);
+  border-top-color: var(--action);
+  border-radius: 50%;
+  animation: spin 0.9s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+:is(.an-okrs, .okr-fixture) .skeleton-tree { display: flex; flex-direction: column; gap: 1rem; margin-top: 1.25rem; }
+:is(.an-okrs, .okr-fixture) .skeleton-col { display: flex; flex-direction: column; gap: 0.65rem; }
+:is(.an-okrs, .okr-fixture) .skeleton {
+  background: var(--cream);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  height: 92px;
+  position: relative;
+  overflow: hidden;
+}
+:is(.an-okrs, .okr-fixture) .skeleton.lg { height: 120px; }
+:is(.an-okrs, .okr-fixture) .skeleton::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,0.45), transparent);
+  animation: shimmer 1.4s ease-in-out infinite;
+}
+@keyframes shimmer {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(100%); }
+}
+
+:is(.an-okrs, .okr-fixture) .source-note {
+  margin: 0 0 1rem;
+  padding: 10px 12px;
+  border: 1px solid var(--warn-border);
+  border-left-width: 4px;
+  border-radius: 8px;
+  background: var(--warn-bg);
+  color: var(--warn-text);
+  font-size: 14px;
+}
+:is(.an-okrs, .okr-fixture) .metric-missing { font-style: italic; color: var(--warn-text); }
+
+:is(.an-okrs, .okr-fixture) .visually-hidden {
+  position: absolute !important;
+  width: 1px; height: 1px;
+  padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0,0,0,0);
+  white-space: nowrap; border: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+
+  :is(.an-okrs, .okr-fixture) .spinner,
+:is(.an-okrs, .okr-fixture) .skeleton::after { animation: none; }
+
+}
+
+@media (max-width: 899px) {
+
+  
+  :is(.an-okrs, .okr-fixture) .seg[role="tablist"] {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    border-radius: 14px;
+  }
+  :is(.an-okrs, .okr-fixture) .seg[role="tablist"] button { flex: none; width: 100%; padding: 8px 12px; }
+  :is(.an-okrs, .okr-fixture) .seg-period {
+    flex-direction: row;
+    width: 100%;
+    border-radius: 999px;
+  }
+  :is(.an-okrs, .okr-fixture) .seg-period button { width: auto; flex: 1 1 auto; padding: 8px 8px; }
+  :is(.an-okrs, .okr-fixture) .page-header h1 { font-size: 1.5rem; }
+  :is(.an-okrs, .okr-fixture) .skeleton-tree .skeleton-col:nth-child(n+2) { display: none; }
+
+}
+
+/* Desktop */
+@media (min-width: 900px) {
+
+  :is(.an-okrs, .okr-fixture) .admin-sidebar { display: flex; }
+  :is(.an-okrs, .okr-fixture) .admin-topbar { display: none; }
+  :is(.an-okrs, .okr-fixture) .admin-main { padding: 1.75rem 2rem 5rem; }
+
+  :is(.an-okrs, .okr-fixture) .tree-board {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-rows: auto auto auto auto auto;
+    grid-auto-flow: column;
+    column-gap: 1.1rem;
+    row-gap: 0.35rem;
+    align-items: stretch;
+  }
+  :is(.an-okrs, .okr-fixture) .tree-board > .branch { display: contents; }
+  :is(.an-okrs, .okr-fixture) .tree-board > .branch > .node-kr,
+:is(.an-okrs, .okr-fixture) .tree-board > .branch > .node-guard,
+:is(.an-okrs, .okr-fixture) .tree-board > .branch > a.node,
+:is(.an-okrs, .okr-fixture) .tree-board > .branch > article.node-static.node-kr,
+:is(.an-okrs, .okr-fixture) .tree-board > .branch > article.node-static.node-guard {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    height: 100%;
+  }
+  :is(.an-okrs, .okr-fixture) .tree-board > .branch > .node-kr .drill-link,
+:is(.an-okrs, .okr-fixture) .tree-board > .branch > .node-guard .drill-link,
+:is(.an-okrs, .okr-fixture) .tree-board > .branch > a.node .drill-link {
+    margin-top: auto;
+  }
+  :is(.an-okrs, .okr-fixture) .tree-board > .branch > .kid-group,
+:is(.an-okrs, .okr-fixture) .tree-board > .branch > .event-list {
+    min-width: 0;
+  }
+  :is(.an-okrs, .okr-fixture) .strip-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.85rem;
+  }
+  :is(.an-okrs, .okr-fixture) .value { font-size: 1.25rem; }
+  :is(.an-okrs, .okr-fixture) .node-kr .value,
+:is(.an-okrs, .okr-fixture) .node-guard .value { font-size: 1.45rem; }
+
+  :is(.an-okrs, .okr-fixture) .tree-board.cols-2 {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: auto auto auto auto auto;
+    grid-auto-flow: column;
+  }
+  :is(.an-okrs, .okr-fixture) .tree-board.cols-1 {
+    display: block;
+    max-width: 40rem;
+  }
+  :is(.an-okrs, .okr-fixture) .tree-board.cols-1 > .branch { display: block; }
+  :is(.an-okrs, .okr-fixture) .skeleton-tree {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1.1rem;
+  }
+
+}
+
+@media (max-width: 360px) {
+
+  :is(.an-okrs, .okr-fixture) .admin-main { padding: 0.85rem 0.7rem 3rem; }
+  :is(.an-okrs, .okr-fixture) .node,
+:is(.an-okrs, .okr-fixture) .node-static { padding: 0.75rem 0.7rem; }
+  :is(.an-okrs, .okr-fixture) .kid-group,
+:is(.an-okrs, .okr-fixture) .event-list { padding-left: 0.65rem; }
+
+}
+
+:is(.an-okrs, .okr-fixture) .node-pointer {
+  display: block;
+  text-decoration: none;
+  color: inherit;
+  background: var(--cream);
+  border: 1px dashed var(--field-border);
+  border-radius: 12px;
+  padding: 0.75rem 0.9rem;
+  min-height: 44px;
+  overflow-wrap: anywhere;
+}
+:is(.an-okrs, .okr-fixture) .node-pointer:hover { background: var(--cream-warm); }
+:is(.an-okrs, .okr-fixture) .node-pointer:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+:is(.an-okrs, .okr-fixture) .node-pointer h3 {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 1.05rem;
+  line-height: 1.3;
+  margin: 0;
+  color: var(--ink);
+}
+
+@media (max-width: 899px) {
+
+  :is(.an-okrs, .okr-fixture) .tree-board.cols-2,
+:is(.an-okrs, .okr-fixture) .tree-board.cols-1 { display: flex; flex-direction: column; gap: 1.25rem; }
+
+}
+
+/* Overview compactness: full notes and raw events live on the drill pages. */
+:is(.an-okrs, .okr-fixture) .tree-board.overview .feeds { display: none; }
+
+/* ── Progressive disclosure (review, Nov 27) ── */
+:is(.an-okrs, .okr-fixture) .header-tools { display: block; }
+
+:is(.an-okrs, .okr-fixture) .page-header h1 { font-size: 1.25rem; margin: 0 0 0.3rem; }
+:is(.an-okrs, .okr-fixture) .header-tools { margin: 0 0 0.25rem; }
+:is(.an-okrs, .okr-fixture) .seg { margin: 0; }
+:is(.an-okrs, .okr-fixture) .seg button { min-height: 36px; padding: 5px 12px; }
+:is(.an-okrs, .okr-fixture) .seg-period { margin: 0; }
+:is(.an-okrs, .okr-fixture) .seg-period button { min-height: 36px; padding: 5px 10px; }
+:is(.an-okrs, .okr-fixture) .range-line { margin: 0.2rem 0 0; font-size: 0.8rem; }
+:is(.an-okrs, .okr-fixture) .tree { margin-top: 0.5rem; }
+:is(.an-okrs, .okr-fixture) .tree-hint { display: none; }
+:is(.an-okrs, .okr-fixture) .footnotes { margin-top: 0.4rem; font-size: 0.75rem; }
+:is(.an-okrs, .okr-fixture) .footnotes li { margin: 0; }
+:is(.an-okrs, .okr-fixture) .source-note { margin: 0 0 0.4rem; padding: 6px 10px; }
+
+/* Hide KPI level labels on the overview — indent + rail already show the relationship. */
+:is(.an-okrs, .okr-fixture) .tree-board.overview .node-kpi .eyebrow { display: none; }
+
+:is(.an-okrs, .okr-fixture) .tree-board.overview .node,
+:is(.an-okrs, .okr-fixture) .tree-board.overview .node-static,
+:is(.an-okrs, .okr-fixture) .tree-board.overview .node-pointer,
+:is(.an-okrs, .okr-fixture) .tree-board.overview .compact {
+  padding: 0.35rem 0.55rem 0.3rem;
+  border-radius: 10px;
+}
+:is(.an-okrs, .okr-fixture) .tree-board.overview .compact.node-kr,
+:is(.an-okrs, .okr-fixture) .tree-board.overview .compact.node-guard { padding-left: calc(0.55rem - 3px); }
+:is(.an-okrs, .okr-fixture) .tree-board.overview .eyebrow { margin: 0 0 0.02rem; font-size: 0.62rem; }
+:is(.an-okrs, .okr-fixture) .tree-board.overview h3,
+:is(.an-okrs, .okr-fixture) .tree-board.overview .node-kr h3,
+:is(.an-okrs, .okr-fixture) .tree-board.overview .node-guard h3 { font-size: 0.92rem; line-height: 1.25; }
+:is(.an-okrs, .okr-fixture) .tree-board.overview .value-row {
+  margin-top: 0.08rem;
+  gap: 0.2rem 0.4rem;
+  align-items: center;
+  flex-wrap: nowrap;
+}
+:is(.an-okrs, .okr-fixture) .tree-board.overview .value { font-size: 1.02rem; }
+:is(.an-okrs, .okr-fixture) .tree-board.overview .node-kr .value,
+:is(.an-okrs, .okr-fixture) .tree-board.overview .node-guard .value { font-size: 1.15rem; }
+:is(.an-okrs, .okr-fixture) .tree-board.overview .value-sm { font-size: 0.95rem; }
+:is(.an-okrs, .okr-fixture) .tree-board.overview .sample { font-size: 0.62rem; font-weight: 600; }
+:is(.an-okrs, .okr-fixture) .tree-board.overview .target,
+:is(.an-okrs, .okr-fixture) .tree-board.overview .node-note { margin-top: 0.05rem; font-size: 0.7rem; line-height: 1.3; }
+:is(.an-okrs, .okr-fixture) .tree-board.overview .status {
+  margin-top: 0;
+  font-size: 0.68rem;
+  padding: 0.08rem 0.4rem;
+  flex: 0 0 auto;
+}
+:is(.an-okrs, .okr-fixture) .tree-board.overview .kid-group {
+  gap: 0.28rem;
+  padding: 0.2rem 0 0 0.55rem;
+}
+
+:is(.an-okrs, .okr-fixture) .more-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  min-height: 24px;
+  margin-top: 0.05rem;
+  padding: 0;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--terracotta-deep);
+  text-decoration: none;
+  width: fit-content;
+}
+:is(.an-okrs, .okr-fixture) .more-link:hover { text-decoration: underline; }
+:is(.an-okrs, .okr-fixture) .more-link:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+:is(.an-okrs, .okr-fixture) a.node .more-link { color: var(--terracotta-deep); }
+
+:is(.an-okrs, .okr-fixture) .more-quiet {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0.25rem;
+  min-height: 24px;
+  padding: 0.05rem 0;
+  margin-top: 0.05rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--muted);
+  text-decoration: none;
+}
+:is(.an-okrs, .okr-fixture) .more-quiet:hover { color: var(--terracotta-deep); text-decoration: underline; }
+:is(.an-okrs, .okr-fixture) .more-quiet:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+:is(.an-okrs, .okr-fixture) .strip {
+  margin-top: 0.55rem;
+  padding-top: 0.5rem;
+}
+:is(.an-okrs, .okr-fixture) .strip h2 { /* kept in DOM, visually hidden in markup */ }
+:is(.an-okrs, .okr-fixture) .strip-card { padding: 0.35rem 0.6rem 0.3rem; border-radius: 10px; }
+:is(.an-okrs, .okr-fixture) .strip-card h3 { font-size: 0.85rem; margin: 0 0 0.1rem; }
+:is(.an-okrs, .okr-fixture) .strip-card p { margin: 0; font-size: 0.75rem; line-height: 1.3; }
+:is(.an-okrs, .okr-fixture) a.strip-card { text-decoration: none; color: inherit; display: block; }
+:is(.an-okrs, .okr-fixture) a.strip-card:hover { background: var(--cream-warm); }
+:is(.an-okrs, .okr-fixture) a.strip-card:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+:is(.an-okrs, .okr-fixture) .crumb {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.35rem;
+  min-height: 40px;
+  margin: 0 0 0.25rem;
+  font-size: 0.9rem;
+}
+:is(.an-okrs, .okr-fixture) .crumb a {
+  color: var(--terracotta-deep);
+  font-weight: 600;
+  text-decoration: none;
+  min-height: 24px;
+  display: inline-flex;
+  align-items: center;
+}
+:is(.an-okrs, .okr-fixture) .crumb a:hover { text-decoration: underline; }
+:is(.an-okrs, .okr-fixture) .crumb a:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+:is(.an-okrs, .okr-fixture) .crumb-sep { color: var(--muted); }
+
+@media (min-width: 900px) {
+
+  :is(.an-okrs, .okr-fixture) .admin-main { padding: 0.7rem 1.25rem 0.85rem; }
+  :is(.an-okrs, .okr-fixture) .header-tools {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem 0.75rem;
+  }
+  :is(.an-okrs, .okr-fixture) .seg-period { margin: 0; width: auto; }
+  :is(.an-okrs, .okr-fixture) .tree-board.overview {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-rows: auto auto;
+    grid-auto-flow: column;
+    column-gap: 0.7rem;
+    row-gap: 0.3rem;
+    align-items: start;
+  }
+  :is(.an-okrs, .okr-fixture) .tree-board.overview > .branch { display: contents; }
+  :is(.an-okrs, .okr-fixture) .tree-board.overview > .branch > .compact.node-kr,
+:is(.an-okrs, .okr-fixture) .tree-board.overview > .branch > .compact.node-guard {
+    height: auto;
+  }
+  :is(.an-okrs, .okr-fixture) .strip-grid { gap: 0.45rem; }
+  :is(.an-okrs, .okr-fixture) .skeleton-tree { gap: 0.7rem; }
+  :is(.an-okrs, .okr-fixture) .skeleton { height: 64px; }
+  :is(.an-okrs, .okr-fixture) .skeleton.lg { height: 80px; }
+
+}
+
+@media (max-width: 899px) {
+
+  :is(.an-okrs, .okr-fixture) .admin-topbar { margin-bottom: 0.55rem; }
+  :is(.an-okrs, .okr-fixture) .admin-main { padding: 0.7rem 0.7rem 1.25rem; }
+  :is(.an-okrs, .okr-fixture) .page-header h1 { font-size: 1.15rem; margin: 0 0 0.25rem; }
+  :is(.an-okrs, .okr-fixture) .header-tools { display: block; }
+  :is(.an-okrs, .okr-fixture) .seg[role="tablist"] { margin-bottom: 0.3rem; }
+  :is(.an-okrs, .okr-fixture) .seg[role="tablist"] button { min-height: 36px; padding: 6px 12px; }
+  :is(.an-okrs, .okr-fixture) .seg-period { width: 100%; margin: 0; }
+  :is(.an-okrs, .okr-fixture) .seg-period button { min-height: 36px; padding: 5px 6px; }
+  :is(.an-okrs, .okr-fixture) .tree-board.overview { display: flex; flex-direction: column; gap: 0.5rem; }
+  :is(.an-okrs, .okr-fixture) .tree-board.overview > .branch { display: block; }
+  :is(.an-okrs, .okr-fixture) .tree-board.overview .kid-group { margin-top: 0.25rem; padding-left: 0.5rem; gap: 0.22rem; }
+  :is(.an-okrs, .okr-fixture) .strip { margin-top: 0.45rem; padding-top: 0.4rem; }
+  :is(.an-okrs, .okr-fixture) .strip-grid { gap: 0.35rem; }
+
+}
+
+/* plain-language info buttons */
+:is(.an-okrs, .okr-fixture) .title-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.35rem;
+  position: relative;
+  z-index: 1;
+}
+:is(.an-okrs, .okr-fixture) .title-text { flex: 1 1 auto; min-width: 0; }
+:is(.an-okrs, .okr-fixture) .title-text h3,
+:is(.an-okrs, .okr-fixture) .title-text .event-name { margin: 0; }
+:is(.an-okrs, .okr-fixture) .term-alt {
+  display: inline-block;
+  margin: 0.1rem 0 0;
+  font-size: 0.68rem;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  color: var(--muted);
+  line-height: 1.2;
+}
+:is(.an-okrs, .okr-fixture) p.term-alt { display: block; }
+:is(.an-okrs, .okr-fixture) span.term-alt {
+  display: inline;
+  margin: 0 0 0 0.15rem;
+  font-size: 0.72em;
+  color: var(--muted);
+  font-weight: 500;
+}
+:is(.an-okrs, .okr-fixture) .term-hint {
+  margin: 0.3rem 0 0;
+  font-size: 0.8rem;
+  color: var(--muted);
+  line-height: 1.4;
+}
+
+:is(.an-okrs, .okr-fixture) .info-btn {
+  flex: 0 0 auto;
+  box-sizing: border-box;
+  width: 24px;
+  height: 24px;
+  min-width: 24px;
+  min-height: 24px;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--field-border);
+  border-radius: 50%;
+  background: var(--cream);
+  color: var(--stone);
+  font-family: var(--font-sans, inherit);
+  font-size: 0.75rem;
+  font-weight: 700;
+  font-style: italic;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  position: relative;
+  z-index: 2;
+}
+:is(.an-okrs, .okr-fixture) .info-btn:hover { background: var(--cream-warm); color: var(--ink); border-color: var(--stone); }
+:is(.an-okrs, .okr-fixture) .info-btn:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+:is(.an-okrs, .okr-fixture) .info-tip {
+  display: none;
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  width: auto;
+  max-width: 100%;
+  z-index: 12;
+  margin: 0;
+  padding: 0.55rem 0.7rem;
+  background: var(--cream);
+  color: var(--ink);
+  border: 1px solid var(--field-border);
+  border-radius: 8px;
+  box-shadow: 0 4px 16px rgba(44, 36, 28, 0.16);
+  font-family: var(--font-sans, inherit);
+  font-size: 0.8rem;
+  font-weight: 400;
+  line-height: 1.45;
+  text-align: left;
+  overflow-wrap: break-word;
+  word-break: normal;
+  hyphens: manual;
+}
+:is(.an-okrs, .okr-fixture) .node,
+:is(.an-okrs, .okr-fixture) .node-static,
+:is(.an-okrs, .okr-fixture) .strip-card,
+:is(.an-okrs, .okr-fixture) .event { position: relative; }
+:is(.an-okrs, .okr-fixture) .node:hover > .info-tip,
+:is(.an-okrs, .okr-fixture) .node:focus-within > .info-tip,
+:is(.an-okrs, .okr-fixture) .node.tip-open > .info-tip,
+:is(.an-okrs, .okr-fixture) .node:has(.info-btn:hover) > .info-tip,
+:is(.an-okrs, .okr-fixture) .node:has(.info-btn:focus-visible) > .info-tip,
+:is(.an-okrs, .okr-fixture) .node-static:hover > .info-tip,
+:is(.an-okrs, .okr-fixture) .node-static:focus-within > .info-tip,
+:is(.an-okrs, .okr-fixture) .node-static.tip-open > .info-tip,
+:is(.an-okrs, .okr-fixture) .strip-card:hover > .info-tip,
+:is(.an-okrs, .okr-fixture) .strip-card:focus-within > .info-tip,
+:is(.an-okrs, .okr-fixture) .strip-card.tip-open > .info-tip,
+:is(.an-okrs, .okr-fixture) .strip-card:has(.info-btn:hover) > .info-tip,
+:is(.an-okrs, .okr-fixture) .strip-card:has(.info-btn:focus-visible) > .info-tip,
+:is(.an-okrs, .okr-fixture) .event:hover > .info-tip,
+:is(.an-okrs, .okr-fixture) .event:focus-within > .info-tip,
+:is(.an-okrs, .okr-fixture) .event.tip-open > .info-tip,
+:is(.an-okrs, .okr-fixture) .event:has(.info-btn:hover) > .info-tip,
+:is(.an-okrs, .okr-fixture) .event:has(.info-btn:focus-visible) > .info-tip,
+:is(.an-okrs, .okr-fixture) .tip-open > .info-tip { display: block; }
+
+:is(.an-okrs, .okr-fixture) .node.tip-open,
+:is(.an-okrs, .okr-fixture) .node:focus-within,
+:is(.an-okrs, .okr-fixture) .node:has(.info-btn:hover),
+:is(.an-okrs, .okr-fixture) .node-static.tip-open,
+:is(.an-okrs, .okr-fixture) .strip-card.tip-open,
+:is(.an-okrs, .okr-fixture) .strip-card:focus-within,
+:is(.an-okrs, .okr-fixture) .event.tip-open,
+:is(.an-okrs, .okr-fixture) .event:focus-within { z-index: 6; }
+
+/* Static open state: keep the meaning inside the card so it doesn't cover the value or the next card. */
+:is(.an-okrs, .okr-fixture) .node.tip-open > .info-tip,
+:is(.an-okrs, .okr-fixture) .node-static.tip-open > .info-tip,
+:is(.an-okrs, .okr-fixture) .strip-card.tip-open > .info-tip,
+:is(.an-okrs, .okr-fixture) .event.tip-open > .info-tip {
+  position: relative;
+  top: auto;
+  left: auto;
+  right: auto;
+  width: auto;
+  max-width: 100%;
+  margin-top: 0.4rem;
+  box-shadow: 0 2px 8px rgba(44, 36, 28, 0.1);
+}
+
+:is(.an-okrs, .okr-fixture) a.node-stretch {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: inherit;
+  text-decoration: none;
+}
+:is(.an-okrs, .okr-fixture) a.node-stretch:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+:is(.an-okrs, .okr-fixture) .node > *:not(.node-stretch),
+:is(.an-okrs, .okr-fixture) .strip-card > *:not(.node-stretch) { position: relative; z-index: 1; }
+:is(.an-okrs, .okr-fixture) .node:hover,
+:is(.an-okrs, .okr-fixture) .strip-card:hover { background: var(--cream); }
+:is(.an-okrs, .okr-fixture) article.node,
+:is(.an-okrs, .okr-fixture) article.strip-card { text-decoration: none; color: inherit; }
+
+:is(.an-okrs, .okr-fixture) .status-few { background: var(--thin-bg); color: var(--thin-text); }
+:is(.an-okrs, .okr-fixture) .status-holding { background: var(--cream-warm); color: var(--stone); }
+
+:is(.an-okrs, .okr-fixture) .tree,
+:is(.an-okrs, .okr-fixture) .tree-board,
+:is(.an-okrs, .okr-fixture) .branch,
+:is(.an-okrs, .okr-fixture) .kid-group,
+:is(.an-okrs, .okr-fixture) .strip,
+:is(.an-okrs, .okr-fixture) .strip-grid { overflow: visible; }
+
+:is(.an-okrs, .okr-fixture) .tree-board.overview .title-row { gap: 0.25rem; }
+:is(.an-okrs, .okr-fixture) .tree-board.overview .term-alt { font-size: 0.6rem; margin-top: 0.02rem; }
+:is(.an-okrs, .okr-fixture) .tree-board.overview .info-btn { align-self: flex-start; }
+:is(.an-okrs, .okr-fixture) .strip-card .title-row { margin-bottom: 0.1rem; }
+:is(.an-okrs, .okr-fixture) .strip-card .term-alt { font-size: 0.6rem; }
+
+@media (max-width: 360px) {
+
+  :is(.an-okrs, .okr-fixture) .tree-board.overview .value-row { flex-wrap: wrap; }
+  :is(.an-okrs, .okr-fixture) .tree-board.overview h3,
+:is(.an-okrs, .okr-fixture) .tree-board.overview .node-kr h3,
+:is(.an-okrs, .okr-fixture) .tree-board.overview .node-guard h3 { overflow-wrap: break-word; }
+  :is(.an-okrs, .okr-fixture) .info-tip { max-width: calc(100vw - 2rem); }
+
+}
+
+/* Open-in links added for the signed admin jump map (not in the static mockup). */
+:is(.an-okrs, .okr-fixture) .more-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.15rem 0.85rem;
+  margin: 0.85rem 0 0;
+}
+:is(.an-okrs, .okr-fixture) .more-links .more-link,
+:is(.an-okrs, .okr-fixture) a.more-link[data-okr-open] {
+  position: static;
+  display: inline-flex;
+  align-items: center;
+  box-sizing: border-box;
+  min-height: 44px;
+  min-width: 44px;
+  margin: 0;
+  padding: 0.5rem 0.35rem;
+  font-size: 0.95rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+:is(.an-okrs, .okr-fixture) .include-note {
+  margin: 0.15rem 0 0 0.15rem;
+  font-size: 0.78rem;
+}
+:is(.an-okrs, .okr-fixture) .include-note .drill-link {
+  color: var(--terracotta-deep);
+  font-weight: 600;
+  text-decoration: none;
+}
+:is(.an-okrs, .okr-fixture) .include-note .drill-link:hover { text-decoration: underline; }

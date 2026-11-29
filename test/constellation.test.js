@@ -206,7 +206,7 @@ test("report: no PII in the payload, only whitelisted keys", () => {
 test("provisional config: targets and baselines are read from the config file, not code", () => {
   const c = C.loadConfig();
   const provisional = Object.entries(c.metrics).filter(([, m]) => m.provisional).map(([k]) => k).sort();
-  assert.deepEqual(provisional, ["activeWaitlist", "cac", "cpl", "deviceSplit", "januaryTermEnds", "leadSourceCoverage", "personalization", "realLeads", "scrollDepth", "serviceableLeads", "waitlistSignups"]);
+  assert.deepEqual(provisional, ["activeWaitlist", "cac", "cpl", "deviceSplit", "januaryTermEnds", "leadSourceCoverage", "personalization", "scrollDepth", "serviceableLeads", "waitlistSignups"]);
   // Contested baselines are not baked in.
   assert.equal(c.metrics.realLeads.baseline30d, null);
   assert.deepEqual(c.metrics.realLeads.baselineCandidates, [2, 3]);
@@ -227,11 +227,12 @@ test("provisional config: targets and baselines are read from the config file, n
   assert.equal(by.real_leads.provisional, false);
   assert.equal(by.real_leads.target, 7);
   assert.ok(["on_track", "behind"].includes(by.real_leads.status));
-  assert.equal(r.config.provisionalCount, 10);
-  // Default config: provisional rows make no status call.
+  assert.equal(r.config.provisionalCount, 10); // realLeads is in force; 10 remaining provisional rows
+  // Default config: realLeads is in force (2026-11-29), so the row can be on track or behind; other provisional rows stay unmarked.
   const d = C.buildReport({ period: "week", nowMs: NOW, subs: SUBS, stripe: { configured: true }, machines: MACHINES, config: cfg() });
-  assert.equal(d.rows.find((x) => x.id === "real_leads").status, "provisional");
-  assert.equal(d.config.provisionalCount, 11);
+  assert.ok(["on_track", "behind"].includes(d.rows.find((x) => x.id === "real_leads").status));
+  assert.equal(d.rows.find((x) => x.id === "real_leads").provisional, false);
+  assert.equal(d.config.provisionalCount, 10);
 });
 
 test("Stripe not configured: Stripe rows show no data instead of zeros", () => {
@@ -341,11 +342,11 @@ test("admin.html: Site OKRs & Analytics tab holds three sub-tabs; no separate Me
   const dataBtn = panel.indexOf('data-sub="data" onclick="showAnalyticsSub(\'data\')">Analytics &amp; Data</button>');
   const leadsBtn = panel.indexOf('data-sub="leads" onclick="showAnalyticsSub(\'leads\')">Leads by Campaign</button>');
   assert.ok(okrsBtn > 0 && dataBtn > okrsBtn && leadsBtn > dataBtn);
-  assert.ok(panel.indexOf('<div class="an-leads">') > panel.indexOf('id="mxFoot"') && panel.indexOf('id="lcTable"') > panel.indexOf('<div class="an-leads">'));
+  assert.ok(panel.indexOf('<div class="an-leads">') > panel.indexOf('id="okrTreeMount"') && panel.indexOf('id="lcTable"') > panel.indexOf('<div class="an-leads">'));
   const okrs = panel.indexOf('<div class="an-okrs">');
   assert.ok(okrs > dataBtn);
-  assert.ok(panel.indexOf('id="mxOkr"') > okrs && panel.indexOf('id="mxPeriod"') > okrs);
-  assert.ok(panel.indexOf('id="anNote"') > panel.indexOf('id="mxFoot"'), "GA content follows the metrics content");
+  assert.ok(panel.indexOf('id="okrTreeMount"') > okrs);
+  assert.ok(panel.indexOf('id="anNote"') > panel.indexOf('id="okrTreeMount"'), "GA content follows the metrics content");
   assert.match(panel, /onclick="loadTraffic\(true\)">Refresh from Google Analytics<\/button>/);
   // CSS shows one sub-tab at a time (the funnel card dashboard-charts.js appends is hidden with the GA content).
   assert.match(html, /\.tab-panel\[data-panel="analytics"\]\.sub-okrs > :not\(\.an-subnav\):not\(\.an-okrs\):not\(\.tab-loading-status\) \{ display: none !important; \}/);
@@ -358,9 +359,10 @@ test("admin.html: Site OKRs & Analytics tab holds three sub-tabs; no separate Me
   assert.match(html, /_anSub !== 'data' \|\| document\.hidden/);
   assert.match(html, /api\('\/api\/admin\/metrics\?period='/);
   // Deep links: #okrs and the old #metrics → OKRs sub-tab; #analytics (old Site analytics) → Analytics & Data.
-  assert.match(html, /if \(name === 'okrs' \|\| name === 'metrics'\) \{ _anSub = 'okrs'; name = 'analytics'; \}/);
+  assert.match(html, /const okrHash = name === 'okrs' \|\| name === 'metrics' \|\| name\.startsWith\('okrs\/'\);/);
+  assert.match(html, /if \(okrHash\) \{ _anSub = 'okrs'; name = 'analytics'; \}/);
   assert.match(html, /else if \(name === 'analytics'\) _anSub = 'data';/);
-  assert.match(html, /_anSub === 'okrs' \? '#okrs' : _anSub === 'leads' \? '#leads' : '#analytics'/);
+  assert.match(html, /_anSub === 'okrs' \? \(drill \|\| '#okrs'\) : _anSub === 'leads' \? '#leads' : '#analytics'/);
   // #leads (and the spec's #leads-by-campaign) → Leads by Campaign.
   assert.match(html, /else if \(name === 'leads' \|\| name === 'leads-by-campaign'\) \{ _anSub = 'leads'; name = 'analytics'; \}/);
   assert.match(html, /api\('\/api\/admin\/campaign-leads'/);
@@ -450,10 +452,9 @@ test("last updated: every report carries the MT time its data was read, shown on
   assert.equal(r.updated.at, new Date(NOW - 5000).toISOString());
   assert.equal(r.updated.stripeAt, null);
   assert.match(r.updated.label, /^Last updated Nov 24, 2026, 5:59 PM MT$/);
-  // admin.html shows it on all three panels.
+  // admin.html range line (rendered by the tree client) carries data-mx-updated.
   const html = require("fs").readFileSync(path.join(__dirname, "..", "admin.html"), "utf8");
-  const panel = html.slice(html.indexOf('<div class="an-okrs">'), html.indexOf('id="mxFoot"'));
-  assert.equal((panel.match(/data-mx-updated/g) || []).length, 3);
-  assert.match(html, /document\.querySelectorAll\('\[data-mx-updated\]'\)/);
-  assert.match(html, /\}\. Refresh to update\./);
+  const client = require("fs").readFileSync(path.join(__dirname, "..", "admin-okr-tree.js"), "utf8");
+  assert.match(client, /class="range-line" data-mx-updated/);
+  assert.match(html, /id="okrTreeMount"/);
 });
