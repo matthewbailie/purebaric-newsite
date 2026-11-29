@@ -96,7 +96,7 @@
     const ov = tree.overview;
     const branches = ov.branches.map((br) => {
       const extra = br.extra
-        ? `<p class="include-note"><a class="drill-link" href="${esc(drillHash(br.extra.drill))}" data-okr-drill="${esc(br.extra.drill)}" data-okr-anchor="${esc(br.extra.anchor || "")}">${esc(br.extra.text)}</a></p>`
+        ? `<p class="include-note"><a class="drill-link" href="${esc(drillHash(br.extra.drill))}" data-okr-drill="${esc(br.extra.drill)}" data-okr-anchor="${esc(br.extra.anchor || "")}">${esc(br.extra.text)} <span aria-hidden="true">›</span></a></p>`
         : "";
       return `<div class="branch" aria-labelledby="${esc(br.goal.id)}">
         ${nodeHtml(br.goal, { compact: true, clickable: true })}
@@ -201,7 +201,7 @@
     const tree = options.tree;
     const period = options.period || (tree && tree.period && tree.period.name) || "week";
     let body = "";
-    if (state === "loading") body = loadingHtml();
+    if (state === "loading") body = periodBar(tree, period) + loadingHtml();
     else if (state === "error") body = periodBar(tree, period) + errorHtml();
     else if (!tree || state === "empty") body = periodBar(tree, period) + emptyHtml();
     else if (drill) body = periodBar(tree, period) + bannersHtml(tree) + drillHtml(tree, drill);

@@ -1,6 +1,73 @@
 /* OKR tree view — scoped under .an-okrs so it does not restyle the rest of admin. */
 /* Layout and status colors follow the Nov 27 signed design (design/okr-tree-view/styles.css). */
 
+/* Design tokens used by this stylesheet. styles.css does not define the status /
+   card / field tokens, so without these the tree renders unstyled (no card
+   borders, no status pills, broken info buttons) on the live admin tab too. */
+:is(.an-okrs, .okr-fixture) {
+  --cream: #f7f2ea;
+  --cream-warm: #efe7db;
+  --cream-card: #fffdf9;
+  --sand: #e0d4be;
+  --line: #e6dccd;
+  --terracotta: #b8654d;
+  --terracotta-deep: #9a4f3a;
+  --action: #9a4f3a;
+  --ink: #2b2320;
+  --muted: #6f635b;
+  --stone: #3a3530;
+  --ok-bg: #ebf2da;
+  --ok-text: #4b6529;
+  --behind-bg: #fbeae5;
+  --behind-text: #9a4f3a;
+  --thin-bg: #f4e7df;
+  --thin-text: #5b3a10;
+  --warn-bg: #fbf3e6;
+  --warn-text: #5b3a10;
+  --warn-border: #8a5a1f;
+  --field-border: #857769;
+  --focus: #2b2320;
+  --font-display: "Outfit", "Inter", system-ui, sans-serif;
+  --font-sans: "Inter", system-ui, sans-serif;
+  color: var(--ink);
+  font-family: var(--font-sans);
+  background: var(--cream);
+}
+:is(.an-okrs, .okr-fixture),
+:is(.an-okrs, .okr-fixture) * { box-sizing: border-box; }
+
+
+/* Period control (design .seg / .seg-period). Live admin already has a page-level
+   .seg rule; these tokens apply inside the tree and the screenshot fixture. */
+:is(.an-okrs, .okr-fixture) .seg {
+  display: inline-flex;
+  border: 1px solid var(--field-border);
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--cream);
+}
+:is(.an-okrs, .okr-fixture) .seg button {
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  min-height: 36px;
+  padding: 5px 12px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+:is(.an-okrs, .okr-fixture) .seg button.on {
+  background: var(--ink);
+  color: #fff;
+}
+:is(.an-okrs, .okr-fixture) .seg-period {
+  display: inline-flex;
+  flex-wrap: wrap;
+  width: max-content;
+  max-width: 100%;
+}
+
 :is(.an-okrs, .okr-fixture) .skip-link {
   position: absolute;
   left: 0.75rem;
@@ -894,4 +961,9 @@
   margin: 0.15rem 0 0 0.15rem;
   font-size: 0.78rem;
 }
-:is(.an-okrs, .okr-fixture) .include-note .drill-link { color: inherit; }
+:is(.an-okrs, .okr-fixture) .include-note .drill-link {
+  color: var(--terracotta-deep);
+  font-weight: 600;
+  text-decoration: none;
+}
+:is(.an-okrs, .okr-fixture) .include-note .drill-link:hover { text-decoration: underline; }
