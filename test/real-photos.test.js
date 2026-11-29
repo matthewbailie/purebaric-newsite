@@ -16,6 +16,8 @@ const ALT = {
   p06: "Hands connecting the hoses on the Purebaric 1.5 ATA concentrator",
   p04: "Close-up of the pressure gauge on the Purebaric lying chamber",
   zip: "Person zipping closed the Purebaric lying chamber in a living room",
+  // Proposed; needs Demand Gen & Copy signature before this string is treated as signed.
+  man: "Man zipping closed the Purebaric lying chamber in a living room",
 };
 const CAPTIONS = {
   p02: "1.5 ATA concentrator and cooling unit",
@@ -34,7 +36,7 @@ const NEW_IMAGES = [
   "images/real-lying-hoses-setup-640.webp",
   "images/real-lying-hero-woman-machines.webp",
   "images/real-lying-hero-woman-room.webp",
-  "images/real-lying-hero-woman-front.webp",
+  "images/real-lying-hero-man-zip.webp",
   "images/real-lying-hero-woman-side.webp",
   "images/real-lying-hero-end.webp",
 ];
@@ -144,7 +146,7 @@ test("P2b hero file is under 200 KB", () => {
   assert.ok(bytes < 200 * 1024, `hero is ${bytes} bytes`);
 });
 
-test("Home hero slides 3-7 are the marketing-shoot lying photos, then the sitting chamber; all lazy with signed alt", () => {
+test("Home hero slides 3-7 are the marketing-shoot lying photos, then the sitting chamber; all lazy with alt text", () => {
   const html = home.slice(home.indexOf('<div class="hero">'));
   const slides = [...html.slice(0, html.indexOf("hero-dots")).matchAll(/<(video|img) class="slide[^>]*>/g)].map((m) => m[0]);
   assert.equal(slides.length, 8, "7 photos + Charity's video");
@@ -152,7 +154,7 @@ test("Home hero slides 3-7 are the marketing-shoot lying photos, then the sittin
   const expected = [
     ["real-lying-hero-woman-machines.webp", ALT.zip],
     ["real-lying-hero-woman-room.webp", ALT.zip],
-    ["real-lying-hero-woman-front.webp", ALT.zip],
+    ["real-lying-hero-man-zip.webp", ALT.man],
     ["real-lying-hero-woman-side.webp", ALT.zip],
     ["real-lying-hero-end.webp", ALT.p01],
     ["chamber-sitting.jpg", "Purebaric 1.5 ATA sitting chamber in a modern living room"],
@@ -172,11 +174,19 @@ test("Home hero slides 3-7 are the marketing-shoot lying photos, then the sittin
     }
   });
   assert.ok(home.includes("View all 7 photos"));
-  assert.match(home, /var LBI=\['\/images\/real-lying-home-hero\.webp','\/images\/real-lying-hero-woman-machines\.webp','\/images\/real-lying-hero-woman-room\.webp','\/images\/real-lying-hero-woman-front\.webp','\/images\/real-lying-hero-woman-side\.webp','\/images\/real-lying-hero-end\.webp','\/images\/chamber-sitting\.jpg\?v=1'\];/);
+  assert.match(home, /var LBI=\['\/images\/real-lying-home-hero\.webp','\/images\/real-lying-hero-woman-machines\.webp','\/images\/real-lying-hero-woman-room\.webp','\/images\/real-lying-hero-man-zip\.webp','\/images\/real-lying-hero-woman-side\.webp','\/images\/real-lying-hero-end\.webp','\/images\/chamber-sitting\.jpg\?v=1'\];/);
   const heroHtml = html.slice(0, html.indexOf("hero-dots"));
   for (const gone of ["chamber-den.webp", "chamber-homegym.webp", "chamber-basement.webp", "chamber-gym.webp"]) {
     assert.ok(!heroHtml.includes(gone), `${gone} removed from the hero`);
   }
+});
+
+test("Home hero slide 5 is the man-zipping photo with the proposed alt", () => {
+  const html = home.slice(home.indexOf('<div class="hero">'));
+  const slides = [...html.slice(0, html.indexOf("hero-dots")).matchAll(/<(video|img) class="slide[^>]*>/g)].map((m) => m[0]);
+  assert.ok(slides[4].includes("real-lying-hero-man-zip.webp"), slides[4]);
+  assert.ok(slides[4].includes(ALT.man), slides[4]);
+  assert.ok(slides[4].includes('style="object-position:center 40%"'), slides[4]);
 });
 
 test("P3 Chambers lying feature: photo 01 at 3:2, lazy, signed alt", () => {
@@ -242,7 +252,7 @@ test("every new image file exists, and nothing in it carries EXIF, XMP, ICC or G
   }
 });
 
-test("photos 05, 07 and 12 and the shoot video stay off the site; source file names are not used", () => {
+test("photos 05 and 07 and the shoot video stay off the site; source file names are not used", () => {
   const banned = /photo-(05|07|12)|video-01|d6c2cab3|9de9d03b|0ba719df|30841add|5b38e534|a3a0e810|c0a81823|f9a8aec5|56c15c27|f623b6c9|70d0bbc7|8954391b/;
   const files = fs.readdirSync(ROOT).filter((f) => /\.(html|js|css|xml|json)$/.test(f));
   for (const dir of ["images", "media", "blog", "hyperbaric-chamber-rental", "use-cases"]) {
