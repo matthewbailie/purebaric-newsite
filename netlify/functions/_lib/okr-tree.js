@@ -336,14 +336,20 @@ function buildTree({ report, input = {}, pricing = null, portalOk = true } = {})
   const completed = portalOk ? (rowById(report, "completed_submits") || {}).value : null;
   const partial = portalOk ? (rowById(report, "partial_leads") || {}).value : null;
 
+  const allSourcesFailed = !gaOk && !stripeOk && !portalOk;
+  // Keep the signed A9–A11 wording unchanged. When every source has failed, those
+  // banners would say "Other cards are up to date," which would be untrue — use
+  // the full error state instead.
   const banners = [];
-  if (!gaOk) banners.push({ id: "ga", text: STRINGS.A11 });
-  if (!stripeOk) banners.push({ id: "stripe", text: STRINGS.A9 });
-  if (!portalOk) banners.push({ id: "portal", text: STRINGS.A10 });
+  if (!allSourcesFailed) {
+    if (!gaOk) banners.push({ id: "ga", text: STRINGS.A11 });
+    if (!stripeOk) banners.push({ id: "stripe", text: STRINGS.A9 });
+    if (!portalOk) banners.push({ id: "portal", text: STRINGS.A10 });
+  }
 
   // Empty: sources ok but the period hasn't started (future) or truly no values yet (future only).
   const future = !!(period.future);
-  const state = future ? "empty" : "ok";
+  const state = allSourcesFailed ? "error" : (future ? "empty" : "ok");
 
   const payingStatus = !stripeOk ? null : (C.deadlineStatus({
     current: paying, target: M.payingRentals.target, deadline: M.payingRentals.deadline,

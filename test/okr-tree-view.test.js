@@ -67,7 +67,25 @@ const leadFixtures = () => ({
 });
 
 function liveGa(over = {}) {
-  return { ok: true, adsCost: {}, has: { variant: true, percent: true, page_path: true, device: true }, ...over };
+  return {
+    ok: true,
+    formStarts: 20,
+    bookPageViews: 42,
+    exposures: 9,
+    adsCost: {},
+    has: { variant: false, percent: true, page_path: true, device: true },
+    scroll: { 25: 5, 50: 3, 75: 2, 90: 1 },
+    device: { mobile: 12, desktop: 7, unknown: 1 },
+    ...over,
+  };
+}
+function reportPartial({ gaOk = true, stripeOk = true, portalOk = true } = {}) {
+  return report({
+    portalOk,
+    ga: gaOk ? liveGa() : { ok: false, reason: "timeout" },
+    stripe: stripeOk ? { configured: true } : { configured: true, error: "stripe_read_failed" },
+    meta: { ok: true, total: 0, configured: true },
+  });
 }
 function report(over = {}) {
   const input = {
@@ -232,32 +250,99 @@ test("T5a: a full failure shows “These numbers couldn't load.” and Try again
   assert.match(html, /These numbers couldn['’]t load\./);
   assert.match(html, />Try again</);
   assert.match(html, /role="alert"/);
+
+  const { tree } = reportPartial({ gaOk: false, stripeOk: false, portalOk: false });
+  assert.equal(tree.state, "error");
+  assert.equal((tree.banners || []).length, 0);
+  const fromTree = renderHtml(tree);
+  assert.match(fromTree, /These numbers couldn['’]t load\./);
+  assert.match(fromTree, />Try again</);
+  assert.doesNotMatch(fromTree, /Other cards are up to date/);
+  assert.doesNotMatch(fromTree, /Site traffic didn't load/);
+  assert.doesNotMatch(fromTree, /Stripe didn't load/);
+  assert.doesNotMatch(fromTree, /The portal didn't load/);
 });
 
-test("T5b: a partial failure shows the signed banners and does not fabricate a 0 on the failed nodes", () => {
-  const { tree } = report({ portalOk: false, stripe: { configured: true, error: "stripe_read_failed" }, ga: { ok: false, reason: "timeout" } });
-  // Force banners via explicit failures
-  const input = {
-    period: "week", nowMs: NOW, subs: [], stripe: { configured: true, error: "stripe_read_failed" },
-    machines: MACHINES, config: cfg(), ga: { ok: false, reason: "timeout" }, ...leadFixtures(),
-  };
-  const r = C.buildReport(input);
-  const tree2 = Okr.buildTree({ report: r, input, portalOk: false });
-  const texts = tree2.banners.map((b) => b.text);
-  assert.ok(texts.includes(Okr.STRINGS.A9));
-  assert.ok(texts.includes(Okr.STRINGS.A10));
-  assert.ok(texts.includes(Okr.STRINGS.A11));
-  const paying = tree2.overview.branches[0].goal;
-  const leads = tree2.overview.branches[2].goal;
-  assert.equal(paying.valueMissing, true);
-  assert.equal(leads.valueMissing, true);
-  assert.notEqual(paying.value, "0 of 8");
-  assert.notEqual(leads.value, "0");
-  const html = renderHtml(tree2);
-  assert.match(html, /Stripe didn't load\. Other cards are up to date\./);
-  assert.match(html, /The portal didn't load\. Other cards are up to date\./);
+test("T5b: a single-source GA failure shows only the site-traffic banner and keeps the other cards' values", () => {
+  const { tree, report: r } = reportPartial({ gaOk: false });
+  assert.equal(r.sources.ga4 !== "live", true);
+  assert.equal(tree.state, "ok");
+  assert.deepEqual(tree.banners.map((b) => b.id), ["ga"]);
+  assert.equal(tree.banners[0].text, Okr.STRINGS.A11);
+  const paying = tree.overview.branches[0].goal;
+  const mrr = tree.overview.branches[1].goal;
+  const leads = tree.overview.branches[2].goal;
+  assert.equal(paying.valueMissing, false);
+  assert.equal(mrr.valueMissing, false);
+  assert.equal(leads.valueMissing, false);
+  assert.match(String(paying.value), /of 8$/);
+  assert.match(String(mrr.value), /^\$/);
+  assert.ok(leads.value && leads.value !== "0");
+  const html = renderHtml(tree);
   assert.match(html, /Site traffic didn't load\. Other cards are up to date\./);
+  assert.doesNotMatch(html, /Stripe didn't load/);
+  assert.doesNotMatch(html, /The portal didn't load/);
+  assert.doesNotMatch(html, /These numbers couldn['’]t load/);
+});
+
+test("T5b: a single-source Stripe failure shows only the Stripe banner and keeps the other cards' values", () => {
+  const { tree } = reportPartial({ stripeOk: false });
+  assert.equal(tree.state, "ok");
+  assert.deepEqual(tree.banners.map((b) => b.id), ["stripe"]);
+  assert.equal(tree.banners[0].text, Okr.STRINGS.A9);
+  const paying = tree.overview.branches[0].goal;
+  const mrr = tree.overview.branches[1].goal;
+  const leads = tree.overview.branches[2].goal;
+  assert.equal(paying.valueMissing, true);
+  assert.equal(mrr.valueMissing, true);
+  assert.notEqual(paying.value, "0 of 8");
+  assert.notEqual(mrr.value, "$0");
+  assert.equal(leads.valueMissing, false);
+  assert.ok(leads.value && leads.value !== "0");
+  const html = renderHtml(tree);
+  assert.match(html, /Stripe didn't load\. Other cards are up to date\./);
+  assert.doesNotMatch(html, /Site traffic didn't load/);
+  assert.doesNotMatch(html, /The portal didn't load/);
   assert.match(html, /metric-missing/);
+  assert.doesNotMatch(html, /These numbers couldn['’]t load/);
+});
+
+test("T5b: a single-source portal failure shows only the portal banner and keeps the other cards' values", () => {
+  const { tree } = reportPartial({ portalOk: false });
+  assert.equal(tree.state, "ok");
+  assert.deepEqual(tree.banners.map((b) => b.id), ["portal"]);
+  assert.equal(tree.banners[0].text, Okr.STRINGS.A10);
+  const paying = tree.overview.branches[0].goal;
+  const mrr = tree.overview.branches[1].goal;
+  const leads = tree.overview.branches[2].goal;
+  assert.equal(paying.valueMissing, false);
+  assert.equal(mrr.valueMissing, false);
+  assert.match(String(paying.value), /of 8$/);
+  assert.match(String(mrr.value), /^\$/);
+  assert.equal(leads.valueMissing, true);
+  assert.notEqual(leads.value, "0");
+  const html = renderHtml(tree);
+  assert.match(html, /The portal didn't load\. Other cards are up to date\./);
+  assert.doesNotMatch(html, /Site traffic didn't load/);
+  assert.doesNotMatch(html, /Stripe didn't load/);
+  assert.match(html, /metric-missing/);
+  assert.doesNotMatch(html, /These numbers couldn['’]t load/);
+});
+
+test("Open in [tab] controls have a 44px minimum height; Sources and N more stay compact", () => {
+  const css = fs.readFileSync(path.join(ROOT, "admin-okr-tree.css"), "utf8");
+  assert.match(css, /\.more-links\s+\.more-link[\s\S]{0,500}min-height:\s*44px/);
+  const openRule = css.match(/\.more-links\s+\.more-link[\s\S]{0,800}?\}/);
+  assert.ok(openRule, "missing .more-links .more-link rule");
+  assert.match(openRule[0], /min-height:\s*44px/);
+  const general = css.match(/:is\(\.an-okrs, \.okr-fixture\) \.more-link \{([\s\S]*?)\n\}/);
+  assert.ok(general, "missing general .more-link rule");
+  assert.match(general[1], /min-height:\s*24px/);
+  assert.doesNotMatch(general[1], /min-height:\s*44px/);
+  const html = renderHtml(report().tree, { drill: "paying" });
+  assert.match(html, /class="more-links"/);
+  assert.match(html, /data-okr-open="rentals"/);
+  assert.match(html, /data-okr-open="chambers"/);
 });
 
 test("T5c / R14: the tree payload is aggregates only — no PII", () => {
