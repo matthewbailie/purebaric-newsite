@@ -148,7 +148,7 @@ function boot() {
   const video = el("video", { id: "heroVideo", className: "slide" });
   const photos = [
     photo,
-    el("img", { className: "slide", src: "/images/chamber-den.webp" }),
+    el("img", { className: "slide", src: "/images/real-lying-hero-woman-machines.webp" }),
     el("img", { className: "slide", src: "/images/chamber-homegym.webp" }),
   ];
   const dots = el("div", { id: "heroDots", className: "hero-dots" });
@@ -222,7 +222,7 @@ test("hero carousel starts on the room photo, then Charity's video, then the rem
   assert.equal(hero.children[0].tagName, "IMG");
   assert.equal(hero.children[0].src, "/images/real-lying-home-hero.webp");
   assert.equal(hero.children[1], video);
-  assert.equal(hero.children[2].src, "/images/chamber-den.webp");
+  assert.equal(hero.children[2].src, "/images/real-lying-hero-woman-machines.webp");
   assert.equal(activeIndex(hero), 0, "first slide is the room photo");
   assert.ok(photos[0].classList.contains("active"));
   assert.ok(!video.classList.contains("active"));
@@ -244,7 +244,7 @@ test("hero carousel swipe left on Charity's video at slide 1 advances to the nex
   // a clear horizontal swipe across the middle of the video, well above the control bar
   swipe(video, 260, 120, 100, 120);
   assert.equal(activeIndex(hero), 2, "swipe left on the video must show the next photo");
-  assert.match(hero.children[2].src, /chamber-den\.webp$/);
+  assert.match(hero.children[2].src, /real-lying-hero-woman-machines\.webp$/);
 });
 
 test("hero carousel swipe left on a later photo slide advances to the next photo", () => {
@@ -277,8 +277,8 @@ test("lightbox swipe left shows the next photo in LBI", () => {
   ctx.lbOpen(0);
   assert.equal(lb.hidden, false);
   assert.match(lbImg.src, /real-lying-home-hero\.webp$/);
-  assert.equal(lbCount.textContent, "1 / 6");
+  assert.equal(lbCount.textContent, "1 / 7");
   swipe(lbImg, 260, 400, 100, 400);
-  assert.match(lbImg.src, /chamber-den\.webp$/);
-  assert.equal(lbCount.textContent, "2 / 6");
+  assert.match(lbImg.src, /real-lying-hero-woman-machines\.webp$/);
+  assert.equal(lbCount.textContent, "2 / 7");
 });

@@ -15,6 +15,7 @@ const ALT = {
   p02: "Purebaric 1.5 ATA concentrator and cooling unit set up beside the lying chamber",
   p06: "Hands connecting the hoses on the Purebaric 1.5 ATA concentrator",
   p04: "Close-up of the pressure gauge on the Purebaric lying chamber",
+  zip: "Person zipping closed the Purebaric lying chamber in a living room",
 };
 const CAPTIONS = {
   p02: "1.5 ATA concentrator and cooling unit",
@@ -31,6 +32,11 @@ const NEW_IMAGES = [
   "images/real-lying-hoses-600.webp",
   "images/real-lying-gauge-600.webp",
   "images/real-lying-hoses-setup-640.webp",
+  "images/real-lying-hero-woman-machines.webp",
+  "images/real-lying-hero-woman-room.webp",
+  "images/real-lying-hero-woman-front.webp",
+  "images/real-lying-hero-woman-side.webp",
+  "images/real-lying-hero-end.webp",
 ];
 
 // all <img ...> tags of a page, as attribute maps
@@ -121,7 +127,7 @@ test("P2 Home hero: photo 03 is slide 1 (LCP), Charity's video is slide 2, not l
   assert.match(slides[1], /^<video class="slide" id="heroVideo"/);
   assert.ok(!/class="slide active"/.test(slides[1]), "video is not the active slide");
   assert.ok(!/\bautoplay\b/.test(slides[1]), "video has no autoplay attribute");
-  assert.ok(slides[2].includes("chamber-den.webp"), "remaining slide order is unchanged");
+  assert.ok(slides[2].includes("real-lying-hero-woman-machines.webp"), "slide 3 is the woman-with-machines photo");
   const t = imgBySrc(home, "real-lying-home-hero.webp");
   assert.equal(t.alt, ALT.p03);
   assert.equal(t.width, "1672"); assert.equal(t.height, "941");
@@ -136,6 +142,41 @@ test("P2 Home hero: photo 03 is slide 1 (LCP), Charity's video is slide 2, not l
 test("P2b hero file is under 200 KB", () => {
   const bytes = fs.statSync(path.join(ROOT, "images/real-lying-home-hero.webp")).size;
   assert.ok(bytes < 200 * 1024, `hero is ${bytes} bytes`);
+});
+
+test("Home hero slides 3-7 are the marketing-shoot lying photos, then the sitting chamber; all lazy with signed alt", () => {
+  const html = home.slice(home.indexOf('<div class="hero">'));
+  const slides = [...html.slice(0, html.indexOf("hero-dots")).matchAll(/<(video|img) class="slide[^>]*>/g)].map((m) => m[0]);
+  assert.equal(slides.length, 8, "7 photos + Charity's video");
+  const imgSlideTags = imgTags(html.slice(0, html.indexOf("hero-dots")));
+  const expected = [
+    ["real-lying-hero-woman-machines.webp", ALT.zip],
+    ["real-lying-hero-woman-room.webp", ALT.zip],
+    ["real-lying-hero-woman-front.webp", ALT.zip],
+    ["real-lying-hero-woman-side.webp", ALT.zip],
+    ["real-lying-hero-end.webp", ALT.p01],
+    ["chamber-sitting.jpg", "Purebaric 1.5 ATA sitting chamber in a modern living room"],
+  ];
+  // img tags in the hero: slide 1 is the room photo, then the six below (video is not an img)
+  assert.equal(imgSlideTags.length, 7);
+  expected.forEach(([file, alt], i) => {
+    const tag = imgSlideTags[i + 1];
+    assert.ok(tag.src.includes(file), tag.src);
+    assert.equal(tag.alt, alt);
+    assert.equal(tag.loading, "lazy");
+    assert.ok(!("fetchpriority" in tag), `${file} is not the LCP`);
+    if (!file.startsWith("chamber-sitting")) {
+      assert.equal(tag.width, "1672");
+      assert.equal(tag.height, "941");
+      assert.deepEqual(size(imgPath("images/" + file)), { w: 1672, h: 941 });
+    }
+  });
+  assert.ok(home.includes("View all 7 photos"));
+  assert.match(home, /var LBI=\['\/images\/real-lying-home-hero\.webp','\/images\/real-lying-hero-woman-machines\.webp','\/images\/real-lying-hero-woman-room\.webp','\/images\/real-lying-hero-woman-front\.webp','\/images\/real-lying-hero-woman-side\.webp','\/images\/real-lying-hero-end\.webp','\/images\/chamber-sitting\.jpg\?v=1'\];/);
+  const heroHtml = html.slice(0, html.indexOf("hero-dots"));
+  for (const gone of ["chamber-den.webp", "chamber-homegym.webp", "chamber-basement.webp", "chamber-gym.webp"]) {
+    assert.ok(!heroHtml.includes(gone), `${gone} removed from the hero`);
+  }
 });
 
 test("P3 Chambers lying feature: photo 01 at 3:2, lazy, signed alt", () => {
@@ -201,8 +242,8 @@ test("every new image file exists, and nothing in it carries EXIF, XMP, ICC or G
   }
 });
 
-test("only photos 01, 02, 03, 04 and 06 are used: no 05, 07 or 08-12, no video, no source file names", () => {
-  const banned = /photo-(0[5789]|1[0-2])|video-01|d6c2cab3|9de9d03b|0ba719df|30841add|5b38e534|a3a0e810|c0a81823|f9a8aec5|56c15c27|f623b6c9|70d0bbc7|8954391b/;
+test("photos 05, 07 and 12 and the shoot video stay off the site; source file names are not used", () => {
+  const banned = /photo-(05|07|12)|video-01|d6c2cab3|9de9d03b|0ba719df|30841add|5b38e534|a3a0e810|c0a81823|f9a8aec5|56c15c27|f623b6c9|70d0bbc7|8954391b/;
   const files = fs.readdirSync(ROOT).filter((f) => /\.(html|js|css|xml|json)$/.test(f));
   for (const dir of ["images", "media", "blog", "hyperbaric-chamber-rental", "use-cases"]) {
     for (const f of fs.readdirSync(path.join(ROOT, dir))) files.push(path.join(dir, f));
