@@ -8,6 +8,7 @@ const { requireAuth, json } = require("./_lib/admin");
 const storage = require("./_lib/storage");
 const { stripeClientFrom } = require("./_lib/stripe");
 const C = require("./_lib/constellation");
+const Okr = require("./_lib/okr-tree");
 const S = require("./_lib/static-metrics");
 const { platformOf, metaChannelOf } = require("./_lib/campaign-platform");
 const gaTraffic = require("./_lib/ga-traffic");
@@ -50,17 +51,27 @@ exports.handler = async (event, context) => {
   if (authErr) return authErr;
   if (event.httpMethod !== "GET") return json(405, { error: "method_not_allowed" });
   const q = event.queryStringParameters || {};
-  const period = C.PERIODS.includes(q.period) ? q.period : "day";
+  const period = C.PERIODS.includes(q.period) ? q.period : "week";
   const date = /^\d{4}-\d{2}-\d{2}$/.test(q.date || "") ? q.date : undefined;
   try {
     const config = C.loadConfig();
-    const [bookings, waitlist, customers, contacts, machines, rentals, stripeCfg, campaigns, staticDoc] = await Promise.all([
-      storage.listBookings(),
-      storage.listWaitlist(),
-      storage.listManualCustomers(),
-      storage.listContactMessages(),
-      storage.listMachines(),
-      storage.listRentals(),
+    let portalOk = true;
+    let bookings = [], waitlist = [], customers = [], contacts = [], machines = [], rentals = [];
+    try {
+      [bookings, waitlist, customers, contacts, machines, rentals] = await Promise.all([
+        storage.listBookings(),
+        storage.listWaitlist(),
+        storage.listManualCustomers(),
+        storage.listContactMessages(),
+        storage.listMachines(),
+        storage.listRentals(),
+      ]);
+    } catch (e) {
+      portalOk = false;
+      bookings = waitlist = customers = contacts = machines = rentals = [];
+      console.error("admin-metrics portal read failed", e && e.message ? e.message : e);
+    }
+    const [stripeCfg, campaigns, staticDoc] = await Promise.all([
       storage.getStripeConfig(),
       storage.getCampaignList(),
       storage.getStaticMetrics(),
@@ -77,12 +88,20 @@ exports.handler = async (event, context) => {
     const [live] = await Promise.all([liveSources({ range: C.reportRange(period, date, Date.now()), paidCampaigns }), stripeRead]);
     if (!live.ga.ok) console.error("admin-metrics GA4:", live.ga.reason);
     if (live.meta.configured && !live.meta.ok) console.error("admin-metrics Meta:", live.meta.reason);
-    const report = C.buildReport({
+    const input = {
       period, date, nowMs: Date.now(), subs, fetchedAt: { portalMs, stripeMs },
       stripe: { configured: !!stripe, error: stripeError },
-      bookings, waitlist, customers, contacts, machines, rentals, config,
-      campaigns, staticValues: S.publicValues(staticDoc), ga: live.ga, meta: live.meta, paidCampaigns,
-    });
+      bookings: portalOk ? bookings : [],
+      waitlist: portalOk ? waitlist : [],
+      customers: portalOk ? customers : [],
+      contacts: portalOk ? contacts : [],
+      machines: portalOk ? machines : [],
+      rentals: portalOk ? rentals : [],
+      config, campaigns, staticValues: S.publicValues(staticDoc), ga: live.ga, meta: live.meta, paidCampaigns,
+    };
+    const report = C.buildReport(input);
+    report.tree = Okr.buildTree({ report, input, portalOk });
+    report.portalOk = portalOk;
     return json(200, report);
   } catch (err) {
     console.error("admin-metrics error", err);
