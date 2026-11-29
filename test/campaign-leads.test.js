@@ -395,5 +395,5 @@ test("admin.html (Rev 2 Proof-reader edits): Default for the platform, Stripe: l
   const html = require("fs").readFileSync(path.join(__dirname, "..", "admin.html"), "utf8");
   assert.match(html, /<option value="">Default for the platform<\/option>/);
   assert.doesNotMatch(html, /Default for the channel|Stripe: live read\./);
-  assert.match(html, /'Stripe: live\.'/);
+  // "Stripe: live." lived in the old OKRs page note. The tree now uses signed source banners instead.
 });
