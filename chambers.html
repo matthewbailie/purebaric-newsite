@@ -17,6 +17,14 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/warm.css">
+<style>
+.feature-img img{height:auto}
+.comes-with{list-style:none;display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin:0;padding:0}
+.comes-with figure{margin:0;background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.comes-with img{display:block;width:100%;height:auto}
+.comes-with figcaption{padding:12px 14px;font-size:14px;font-weight:600;color:var(--ink)}
+@media(max-width:700px){.comes-with{grid-template-columns:1fr}}
+</style>
   <script src="/pb-metrics.js"></script>
   <script src="/pb-personalize.js" defer></script>
 </head><body>
@@ -57,7 +65,7 @@
   <div class="wrap">
     <div class="two-col">
       <div class="feature-img">
-        <img src="/images/chamber-hero.jpg?v=2" alt="Purebaric Soft-Shell 1.5 ATA chamber set up at home">
+        <img src="/images/real-lying-end-view-1200.webp" width="1200" height="800" loading="lazy" alt="End view of the Purebaric lying chamber, with its viewing window, in a living room">
         <span class="spec-pill">1.5 ATA · 99.9% O₂</span>
       </div>
       <div class="feature-text">
@@ -77,6 +85,16 @@
         <a class="btn btn-primary" href="/book?chamber=lying" style="margin-top:22px">Reserve this chamber →</a>
       </div>
     </div>
+  </div>
+</section>
+
+<section class="section">
+  <div class="wrap">
+    <ul class="comes-with">
+      <li><figure><img src="/images/real-lying-concentrator-600.webp" width="600" height="600" loading="lazy" alt="Purebaric 1.5 ATA concentrator and cooling unit set up beside the lying chamber"><figcaption>1.5 ATA concentrator and cooling unit</figcaption></figure></li>
+      <li><figure><img src="/images/real-lying-hoses-600.webp" width="600" height="600" loading="lazy" alt="Hands connecting the hoses on the Purebaric 1.5 ATA concentrator"><figcaption>Hoses connect to the concentrator</figcaption></figure></li>
+      <li><figure><img src="/images/real-lying-gauge-600.webp" width="600" height="600" loading="lazy" alt="Close-up of the pressure gauge on the Purebaric lying chamber"><figcaption>Built-in pressure gauge</figcaption></figure></li>
+    </ul>
   </div>
 </section>
 
