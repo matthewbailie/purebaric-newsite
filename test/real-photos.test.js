@@ -113,13 +113,16 @@ test("P1 Home price box, lying card: photo 03 at 16:9, lazy, signed alt", () => 
   assert.match(home, /<div class="chamber" data-pz-interest="sitting">\s*<img src="\/images\/chamber-sitting\.jpg\?v=1"/);
 });
 
-test("P2 Home hero: first image after Charity's video is photo 03, not lazy, preloaded, in the lightbox", () => {
+test("P2 Home hero: photo 03 is slide 1 (LCP), Charity's video is slide 2, not lazy, preloaded, signed alt, in the lightbox", () => {
   const html = home.slice(home.indexOf('<div class="hero">'));
   const slides = [...html.slice(0, html.indexOf("hero-dots")).matchAll(/<(video|img) class="slide[^>]*>/g)].map((m) => m[0]);
-  assert.match(slides[0], /^<video class="slide active" id="heroVideo"/);
-  assert.match(slides[1], /^<img class="slide"/);
+  assert.match(slides[0], /^<img class="slide active"/);
+  assert.ok(slides[0].includes('src="/images/real-lying-home-hero.webp"'));
+  assert.match(slides[1], /^<video class="slide" id="heroVideo"/);
+  assert.ok(!/class="slide active"/.test(slides[1]), "video is not the active slide");
+  assert.ok(!/\bautoplay\b/.test(slides[1]), "video has no autoplay attribute");
+  assert.ok(slides[2].includes("chamber-den.webp"), "remaining slide order is unchanged");
   const t = imgBySrc(home, "real-lying-home-hero.webp");
-  assert.ok(slides[1].includes('src="/images/real-lying-home-hero.webp"'));
   assert.equal(t.alt, ALT.p03);
   assert.equal(t.width, "1672"); assert.equal(t.height, "941");
   assert.ok(!("loading" in t), "hero is not lazy-loaded");
