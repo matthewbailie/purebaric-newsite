@@ -97,7 +97,7 @@ header{position:sticky;top:0;background:rgba(247,242,234,.92);backdrop-filter:bl
 .mobile-menu a{padding:12px 0;font-size:15px;font-weight:600;border-bottom:1px solid var(--line)}
 .mobile-menu a.mm-cta{border-bottom:none;margin-top:12px;text-align:center}
 .mobile-menu.open{display:flex}
-.hero{position:relative;border-radius:16px;overflow:hidden;margin-top:22px;height:400px}
+.hero{position:relative;border-radius:16px;overflow:hidden;margin-top:22px;height:520px}
 .hero .slide{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;opacity:0;transition:opacity .8s ease;pointer-events:none}
 .hero .slide.active{opacity:1;z-index:1;pointer-events:auto}
 .hero video.slide{object-position:center 30%}
@@ -311,10 +311,10 @@ input[type=range]::-moz-range-thumb{width:20px;height:20px;border-radius:50%;bac
 
 <div class="wrap">
   <div class="hero">
-    <video class="slide active" id="heroVideo" muted playsinline preload="metadata" controls poster="/media/testimonials/charity-purebaric-customer.jpg" aria-label="Charity, a Purebaric customer, shares her experience with her at-home hyperbaric chamber rental">
+    <img class="slide active" src="/images/real-lying-home-hero.webp" width="1672" height="941" fetchpriority="high" style="object-position:center 40%" alt="Purebaric lying hyperbaric chamber on its cradle in a living room, with the 1.5 ATA concentrator beside it">
+    <video class="slide" id="heroVideo" muted playsinline preload="metadata" controls poster="/media/testimonials/charity-purebaric-customer.jpg" aria-label="Charity, a Purebaric customer, shares her experience with her at-home hyperbaric chamber rental">
       <source src="/media/testimonials/charity-purebaric-customer.mp4" type="video/mp4">
     </video>
-    <img class="slide" src="/images/real-lying-home-hero.webp" width="1672" height="941" fetchpriority="high" style="object-position:center 75%" alt="Purebaric lying hyperbaric chamber on its cradle in a living room, with the 1.5 ATA concentrator beside it">
     <img class="slide" src="/images/chamber-den.webp" width="1672" height="941" loading="lazy" alt="Purebaric hyperbaric chamber in a den with a navy accent wall">
     <img class="slide" src="/images/chamber-homegym.webp" width="1672" height="941" loading="lazy" alt="Purebaric hyperbaric chamber in a home gym">
     <img class="slide" src="/images/chamber-basement.webp?v=2" width="1672" height="941" loading="lazy" alt="Purebaric hyperbaric chamber in a finished basement room">
