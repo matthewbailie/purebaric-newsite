@@ -125,7 +125,7 @@ test("step-1 submit fires InitiateCheckout once, step 2 fires Lead and CompleteR
 });
 
 test("homepage promo signup and area waitlist fire Meta Subscribe, not Lead", () => {
-  assert.match(indexHtml, /trackPurebaricMeta\?\.\('Subscribe',\{content_category:window\.PB_BF\?'black-friday':'homepage'\}\)/);
+  assert.match(indexHtml, /trackPurebaricMeta\?\.\('Subscribe',\{content_category:'homepage'\}\)/);
   assert.match(indexHtml, /trackPurebaricEvent\?\.\('waitlist_join',\{source:'homepage'\}\)/);
   assert.match(indexHtml, /trackPurebaricMeta\?\.\('Subscribe',\{content_category:'waitlist'\}\)/);
   assert.doesNotMatch(indexHtml, /trackPurebaricMeta\?\.\('Lead'/);
