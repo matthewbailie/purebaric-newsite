@@ -1,5 +1,6 @@
 // H-29 home-page phone number (hero + footer) and its contact_click tracking.
-// Copy signed by Demand Gen (proofreading-log 2026-11-30 07:15); strings below must match exactly.
+// Copy signed by Demand Gen (proofreading-log 2026-11-30 07:15); number set site-wide to (801) 901-0873 by
+// Matthew 2026-11-30 8:29 AM MT (Demand Gen re-signed 8:35 AM MT). Strings below must match exactly.
 // Fixtures only; no network.
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
@@ -13,9 +14,9 @@ const html = read("index.html");
 const METRICS_SRC = read("pb-metrics.js");
 const text = (s) => s.replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
 
-const HERO_LINE = "Questions? Call or text 801-602-2134 (Mon–Sat, 8 AM–6 PM MT)";
-const FOOT_LINE = "Call or text 801-602-2134";
-const TEL = 'href="tel:\\+18016022134"';
+const HERO_LINE = "Questions? Call or text (801) 901-0873. Mon–Sat, 8:00 AM – 6:00 PM MT.";
+const FOOT_LINE = "Call or text (801) 901-0873";
+const TEL = 'href="tel:\\+18019010873"';
 
 function heroBelow() {
   const m = html.match(/<div class="hero-below">([\s\S]*?)<script>window\.__pzHero/);
@@ -33,7 +34,7 @@ test("hero: the signed phone line sits under the CTAs, with a tel: link tagged p
   const m = hb.match(/<\/div>\s*(<p class="hero-phone">[\s\S]*?<\/p>)/);
   assert.ok(m && hb.indexOf(m[1]) > hb.indexOf('class="hero-ctas"'), "phone line follows the CTA row");
   assert.equal(text(m[1]), HERO_LINE);
-  assert.match(m[1], new RegExp(`<a ${TEL} data-pb-placement="hero">801-602-2134</a>`));
+  assert.match(m[1], new RegExp(`<a ${TEL} data-pb-placement="hero">\\(801\\) 901-0873</a>`));
   assert.equal((html.match(/data-pb-placement="hero"/g) || []).length, 1);
 });
 
@@ -42,7 +43,12 @@ test("footer: the signed line sits next to hello@purebaric.com, with a tel: link
   const m = f.match(/<li><a href="mailto:hello@purebaric\.com">hello@purebaric\.com<\/a><\/li>\s*(<li[^>]*>[\s\S]*?<\/li>)/);
   assert.ok(m, "phone item is right after the email item");
   assert.equal(text(m[1]), FOOT_LINE);
-  assert.match(m[1], new RegExp(`<a ${TEL} data-pb-placement="footer">801-602-2134</a>`));
+  assert.match(m[1], new RegExp(`<a ${TEL} data-pb-placement="footer">\\(801\\) 901-0873</a>`));
+});
+
+test("the home page uses only the site-wide number (801) 901-0873", () => {
+  assert.ok(!/602[-. ]?2134|6022134/.test(html), "old number gone");
+  assert.equal((html.match(/href="tel:\+18019010873"/g) || []).length, 2);
 });
 
 test("no health or oxygen wording in the phone lines", () => {
