@@ -7,8 +7,8 @@ const { billingFromSubscription, billingPatch, rentalForSubscription } = require
 // secret, works out which rental the payment belongs to (the rental_id tag on payment links, else
 // the renter's email), then re-totals that rental's payments straight from Stripe. Because the
 // total is recomputed from Stripe every time, redelivered or replayed events are harmless.
-// Subscription events (customer.subscription.created/updated/deleted/paused/resumed) and invoice.paid
-// also bring the rental's billing dates and rate in line with the subscription, read fresh from
+// Subscription events (customer.subscription.created/updated/deleted/paused/resumed) and invoice events
+// (paid, payment_succeeded, payment_failed, voided, marked_uncollectible) also bring the rental's billing dates and rate in line with the subscription, read fresh from
 // Stripe so out-of-order deliveries can't leave stale values (see _lib/stripe-billing.js).
 exports.handler = async (event) => {
   const cfg = await getStripeConfig();
@@ -35,7 +35,11 @@ exports.handler = async (event) => {
       catch (err) { console.error("stripe webhook: billing sync failed", subId, err.message); }
     }
     const hint = await paymentHint(stripe, evt);
-    if (hint) await reconcile(stripe, hint);
+    if (hint) {
+      const done = await reconcile(stripe, { ...hint, subscriptionId: subId });
+      // A Stripe read failed, so nothing was saved: answer 500 so Stripe redelivers the event.
+      if (done === false) return { statusCode: 500, body: "stripe_read_failed" };
+    }
     return { statusCode: 200, body: JSON.stringify({ received: true }) };
   } catch (err) {
     console.error("stripe webhook handler error", err);
@@ -60,23 +64,39 @@ async function paymentHint(stripe, evt) {
     case "checkout.session.async_payment_succeeded":
       if (o.payment_status !== "paid") return null;
       return { rentalId: o.metadata && o.metadata.rental_id, email: (o.customer_details && o.customer_details.email) || o.customer_email || (await emailOfCustomer(o.customer)) };
+    // Any invoice change that moves what is owed. The event's own copy of the invoice is not used
+    // (it can be the open / amount_due snapshot from before the charge): reconcile reads it fresh.
     case "invoice.paid":
+    case "invoice.payment_succeeded":
+    case "invoice.payment_failed":
+    case "invoice.voided":
+    case "invoice.marked_uncollectible":
       return { rentalId: null, email: o.customer_email || (await emailOfCustomer(o.customer)) };
     default:
       return null;
   }
 }
 
-async function reconcile(stripe, { rentalId, email }) {
+// Which rental: the rental_id tag, else the rental linked to the event's subscription (linked by
+// email or name, so it is found even when the waiver email differs from the Stripe email), else the
+// renter email. Returns false when a Stripe read failed and nothing was saved.
+async function reconcile(stripe, { rentalId, email, subscriptionId }) {
   const today = require("./_lib/delivery").mountainToday();
   let rental = rentalId ? await getRental(rentalId) : null;
-  if (!rental && email) rental = pickRental(await listRentals({}), email, today);
-  if (!rental) {
-    console.warn("stripe webhook: no rental matched", rentalId || "(no rental_id)", email ? "email on file" : "(no email)");
-    return;
+  let all = null;
+  if (!rental && subscriptionId) {
+    all = await listRentals({});
+    rental = all.find((r) => r.stripeSubscriptionId === subscriptionId) || null;
   }
-  const { patch } = await syncRentalPayments(stripe, rental, today);
-  await updateRental(rental.id, patch);
+  if (!rental && email) rental = pickRental(all || (await listRentals({})), email, today);
+  if (!rental) {
+    console.warn("stripe webhook: no rental matched", rentalId || "(no rental_id)", subscriptionId ? "subscription on event" : "(no subscription)", email ? "email on file" : "(no email)");
+    return true;
+  }
+  const result = await syncRentalPayments(stripe, rental, today);
+  if (!result.ok) return false;
+  await updateRental(rental.id, result.patch);
+  return true;
 }
 
 const SUBSCRIPTION_EVENTS = new Set([
@@ -87,12 +107,14 @@ const SUBSCRIPTION_EVENTS = new Set([
   "customer.subscription.resumed",
 ]);
 
+const INVOICE_EVENTS = new Set(["invoice.paid", "invoice.payment_succeeded", "invoice.payment_failed", "invoice.voided", "invoice.marked_uncollectible"]);
+
 // The subscription an event is about, for events that can move billing dates or the rate.
 function subscriptionIdOf(evt) {
   const o = evt.data && evt.data.object;
   if (!o) return null;
   if (SUBSCRIPTION_EVENTS.has(evt.type)) return o.id;
-  if (evt.type === "invoice.paid") {
+  if (INVOICE_EVENTS.has(evt.type)) {
     const sub = o.subscription || (o.parent && o.parent.subscription_details && o.parent.subscription_details.subscription);
     return typeof sub === "string" ? sub : (sub && sub.id) || null;
   }

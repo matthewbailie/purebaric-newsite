@@ -26,7 +26,9 @@ exports.handler = async (event, context) => {
     const sub = await subscriptionForRental(stripe, rental, { taken: new Set(others.map((r) => r.stripeSubscriptionId)) });
     const billing = sub ? billingPatch(rental, billingFromSubscription(sub), today) : null;
     if (billing) rental = await updateRental(rental.id, billing);
-    const { payments, total, patch } = await syncRentalPayments(stripe, rental, today);
+    const result = await syncRentalPayments(stripe, rental, today);
+    if (!result.ok) return json(502, { error: "stripe_read_failed", message: "No data yet: Stripe couldn't be read just now, so the payment status was left as it was. Try again in a minute." });
+    const { payments, total, patch } = result;
     const updated = await updateRental(rental.id, patch);
     return json(200, { rental: updated, payments, total, billingUpdated: !!billing, subscriptionId: sub ? sub.id : null });
   } catch (err) {

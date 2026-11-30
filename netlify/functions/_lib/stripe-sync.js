@@ -42,10 +42,37 @@ function statusFor(rental, total, today) {
   return total + 0.005 >= amountDueToDate(rental, today) ? "paid" : "partial";
 }
 
+// Status from the linked subscription's own invoices, read fresh from Stripe (never from a webhook's
+// copy, which can be the "open, amount_due 529" snapshot taken before the charge). Void invoices are
+// not owed; open and uncollectible ones still are (amount_remaining). Drafts are not billed yet.
+// null when the subscription has no billed invoice, so the schedule-based statusFor decides.
+function invoiceStatus(invoices, total) {
+  const billed = (invoices || []).filter((i) => i && i.status !== "draft" && i.status !== "void");
+  if (!billed.length) return null;
+  const owed = billed.filter((i) => i.status === "open" || i.status === "uncollectible").reduce((s, i) => s + (Number(i.amount_remaining) || 0), 0);
+  if (owed <= 0) return "paid";
+  const collected = billed.reduce((s, i) => s + (Number(i.amount_paid) || 0), 0);
+  return collected > 0 || total > 0.005 ? "partial" : "unpaid";
+}
+
+// The Stripe customer behind the rental's linked subscription (null when it has none). The
+// subscription is linked by email or by name (stripe-billing.js) because the waiver email and the
+// Stripe email can differ, so the payments have to be looked up by this customer, not only by email.
+async function linkedSubscription(stripe, rental) {
+  if (!rental.stripeSubscriptionId) return null;
+  try {
+    return await stripe.subscriptions.retrieve(rental.stripeSubscriptionId);
+  } catch (err) {
+    if (err && (err.statusCode === 404 || err.code === "resource_missing")) return null;
+    throw err;
+  }
+}
+
 // All succeeded Stripe payments that belong to this rental: those tagged with its id (payment links),
-// plus those from a Stripe customer with the renter's email that were made during the rental
-// (from 14 days before it starts to 14 days after it ends). Refunds are netted off.
-async function collectPayments(stripe, rental) {
+// plus those from the linked subscription's Stripe customer or a Stripe customer with the renter's
+// email, made during the rental (from 14 days before it starts to 14 days after it ends). Refunds are
+// netted off. A failed customer or payment read throws: a partial list must never be saved as the total.
+async function collectPayments(stripe, rental, { customerIds = [] } = {}) {
   const email = String((rental.renter && rental.renter.email) || "").trim().toLowerCase();
   const from = addDays(day10(rental.startDate), -14), to = addDays(day10(rental.endDate), 14);
   const byId = new Map();
@@ -64,28 +91,43 @@ async function collectPayments(stripe, rental) {
     const found = await stripe.paymentIntents.search({ query: `metadata['rental_id']:'${rental.id}'`, limit: 100, expand: ["data.latest_charge"] });
     (found.data || []).forEach(consider);
   } catch (err) { console.error("stripe payment search failed", err.message); }
+  const ids = new Set(customerIds.filter(Boolean));
   if (email) {
     const customers = await stripe.customers.list({ email, limit: 20 });
-    for (const c of customers.data || []) {
-      const list = await stripe.paymentIntents.list({ customer: c.id, limit: 100, expand: ["data.latest_charge"] });
-      (list.data || []).forEach(consider);
-    }
+    (customers.data || []).forEach((c) => ids.add(c.id));
+  }
+  for (const id of ids) {
+    const list = await stripe.paymentIntents.list({ customer: id, limit: 100, expand: ["data.latest_charge"] });
+    (list.data || []).forEach(consider);
   }
   return [...byId.values()].sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
 }
 
 // The fields to save on the rental so its paid total, status and payment history match Stripe.
+// When a Stripe read fails the answer is "no data yet" ({ ok: false, noData: true, patch: null }):
+// callers save nothing, so a hiccup can never turn a paid rental into $0 / unpaid, or the reverse.
 async function syncRentalPayments(stripe, rental, today) {
-  const payments = await collectPayments(stripe, rental);
+  let payments, invoices = null;
+  try {
+    const sub = await linkedSubscription(stripe, rental);
+    const customerId = sub && (typeof sub.customer === "string" ? sub.customer : sub.customer && sub.customer.id);
+    if (sub) invoices = (await stripe.invoices.list({ subscription: sub.id, limit: 100 })).data || [];
+    payments = await collectPayments(stripe, rental, { customerIds: [customerId] });
+  } catch (err) {
+    console.error("stripe payment sync: read failed, nothing saved", rental.id, err.message);
+    return { ok: false, noData: true, error: err.message, payments: null, total: null, patch: null };
+  }
   const total = Math.round(payments.reduce((s, p) => s + p.amount, 0) * 100) / 100;
   const last = payments.filter((p) => p.amount > 0).pop();
+  const fromInvoices = invoices ? invoiceStatus(invoices, total) : null;
   return {
+    ok: true,
     payments,
     total,
     patch: {
       stripePayments: payments,
       paidAmount: total,
-      paymentStatus: statusFor(rental, total, today),
+      paymentStatus: fromInvoices || statusFor(rental, total, today),
       paymentDate: last ? last.date : rental.paymentDate || null,
       paymentMethod: payments.length ? "stripe" : rental.paymentMethod || "",
       stripePaymentIntentId: last ? last.id : rental.stripePaymentIntentId || null,
@@ -106,4 +148,4 @@ function pickRental(rentals, email, date) {
   return mine.sort((a, b) => day10(b.startDate).localeCompare(day10(a.startDate)))[0];
 }
 
-module.exports = { amountDueToDate, statusFor, collectPayments, syncRentalPayments, pickRental };
+module.exports = { amountDueToDate, statusFor, invoiceStatus, collectPayments, syncRentalPayments, pickRental };
