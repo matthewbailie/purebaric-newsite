@@ -17,7 +17,7 @@ const LABEL = "Salt Lake Area Hyperbaric Clinics";
 const SUB_CLINIC = "a session on average";
 const LI_CLINIC = "About $1,900 for 20 sessions, or $3,800 for 40";
 const SUB_HOME = "on a 1-month rental. It's $529 a month on a 12-month term.";
-const UNDER9 = ", or under $9 a session if you use it twice a day";
+const UNDER9 = ", or under $9 a session";
 const LI_HOME_A = "<li>1.5 ATA chamber in your home</li><li>Use it on your own schedule</li><li>No per-session fees</li>";
 const LI_ANNUAL = 'A 12-month rental is $<span id="cmpAnnual">6,348</span> total' + UNDER9 + "</li>";
 
@@ -87,7 +87,8 @@ test("key strings: label, about $95, $1,900 for 20, $3,800 for 40, lead ending, 
     assert.ok(html.includes("$1,900 for 20 sessions"), `${file} $1,900`);
     assert.ok(html.includes("$3,800 for 40"), `${file} $3,800`);
     assert.ok(html.includes("$729 for one month, and it stays in your home the whole time."), `${file} lead ending`);
-    assert.ok(html.includes("or under $9 a session if you use it twice a day"), `${file} 12-month line`);
+    assert.ok(html.includes("total, or under $9 a session</li>"), `${file} 12-month line`);
+    assert.doesNotMatch(html, /twice a day/i, `${file} twice a day`);
     assert.doesNotMatch(html, /up to twice a day/i);
   }
   assert.match(read("index.html"), /stays in your home the whole time\.<\/p>/);
