@@ -1,7 +1,7 @@
 // Signed copy edits, Dec 2 2026 (Demand Gen, at the owner's request): the two-sessions-a-day limit
 // comes out of the FAQ safety answers, the FAQ self-use answer and the /pricing "No per-session fees"
-// bullet. The FAQ sentence "Do not exceed two sessions ... in a single day." (faq.html, how often
-// answer) is deliberately NOT part of this change: it is held for sign-off, so it is not asserted here.
+// bullet, and the sentence "Do not exceed two sessions ... in a single day." comes out of the
+// how-often FAQ answer (row 1, confirmed by Demand Gen at 1:05 AM MT).
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("fs");
@@ -47,6 +47,18 @@ test("FAQ JSON-LD parses as a FAQPage and every question has a visible twin", ()
     assert.ok(q.acceptedAnswer.text.length > 20, q.name);
     assert.ok(vis.has(q.name), `visible FAQ has "${q.name}"`);
   }
+});
+
+test("row 1: the how-often answer ends at 'daily use is fine.' in the visible answer and the JSON-LD", () => {
+  const Q = "How long is each session, and how often should I use it?";
+  const ld = jsonLd(faq).mainEntity.find((q) => q.name === Q).acceptedAnswer.text;
+  const visHtml = visibleAnswers(faq).get(Q);
+  assert.equal(ld, "Each session runs 60 to 90 minutes, including the time to pressurize. Most people go at least 3 times per week, and daily use is fine.");
+  assert.equal(visHtml, "Each session runs <strong>60–90 minutes</strong>, including the time to pressurize. Most people go at least 3 times per week, and daily use is fine.");
+  assert.equal(plain(visHtml), ld, "visible text equals the schema text");
+  for (const s of [ld, visHtml]) assert.ok(!/do not exceed|single day|two sessions|90 minutes each/i.test(s));
+  assert.ok(!faq.includes("Do not exceed two sessions") && !faq.includes("Do not exceed <strong>two sessions</strong>"));
+  assert.ok(!/two sessions/i.test(faq), "no 'two sessions' fragment left anywhere in the FAQ page");
 });
 
 test("row 2: safety answer drops 'no more than two per day' in the visible answer and the JSON-LD", () => {
