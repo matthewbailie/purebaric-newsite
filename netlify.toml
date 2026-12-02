@@ -32,6 +32,15 @@
   status = 404
   force = true
 
+# Function source and its data files (OKR targets in _data/metrics-config.json, route plans) are
+# published with the repo root; the functions read them through require(), so they never need to
+# be served. Forced 404 for the whole folder (/.netlify/functions/* is a different path).
+[[redirects]]
+  from = "/netlify/*"
+  to = "/404.html"
+  status = 404
+  force = true
+
 # ───────── Public API ─────────
 [[redirects]]
   from = "/api/availability"

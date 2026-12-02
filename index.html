@@ -112,6 +112,7 @@ header{position:sticky;top:0;background:rgba(247,242,234,.92);backdrop-filter:bl
 .hero-below p{font-size:16px;color:#5f544d;max-width:640px}
 .hero-ctas{display:flex;gap:12px;flex-wrap:wrap;margin:18px 0 14px}
 .hero-ctas .btn{font-size:15px;padding:13px 28px}
+.hero-below p.hero-phone{font-size:14px;color:var(--muted);margin:0 0 12px}.hero-phone a{color:var(--ink);font-weight:600;text-decoration:none;white-space:nowrap}.hero-phone a:hover{text-decoration:underline}.hero-phone-hours{white-space:nowrap}.foot-col a[href^="tel:"]{white-space:nowrap}
 /* Rating row: stars, score and count are one tight unit (as Google, Amazon and Airbnb lay it out);
    the perks are a second unit, so a line break on phones never strands a separator. */
 .hero-trust{display:flex;align-items:center;gap:6px 18px;flex-wrap:wrap;font-size:14px;color:var(--muted)}
@@ -284,11 +285,6 @@ input[type=range]::-moz-range-thumb{width:20px;height:20px;border-radius:50%;bac
   <script>/* Browsers without blocking="render": briefly hide only the hero for visitors in the personalized group (max 800ms), so it never flickers. */try{if(!('blocking' in HTMLScriptElement.prototype)&&/"g":"p"/.test(localStorage.getItem('pb_pz')||'')){var pzd=document.documentElement;pzd.classList.add('pz-wait');setTimeout(function(){pzd.classList.remove('pz-wait');},800);}}catch(e){}</script>
   <style>html.pz-wait .hero,html.pz-wait .hero-below{visibility:hidden}</style>
 </head><body>
-<!-- bf2026: Black Friday 2026 banner. Hidden unless the script below turns it on, and the script stops turning it on at 12:00 am Mountain time on Saturday, Nov 28. Remove this block after the promo. -->
-<div id="bfBanner" style="display:none;background:#2b2320;color:#fff;text-align:center;font:600 14px/1.4 Inter,system-ui,sans-serif;padding:10px 16px">Black Friday: $200 off your first month, ends Friday, Nov 27. <a href="/book" style="color:#e0b9a8;text-decoration:underline">Get the offer</a></div>
-<style>html:not(.bf-on) .bf-only{display:none!important}html.bf-on .bf-off{display:none!important}.bf-pill{display:inline-flex;align-items:center;background:#2b2320;color:#fff;border-radius:999px;font-size:12px;font-weight:700;padding:6px 13px}</style>
-<script>window.PB_BF=Date.now()<Date.UTC(2026,10,28,7);document.documentElement.classList.toggle('bf-on',window.PB_BF);(function(b){if(window.PB_BF)b.style.display='block';else b.remove();})(document.getElementById('bfBanner'));</script>
-<!-- /bf2026 -->
 <header>
   <div class="wrap nav">
     <a class="brand" href="/"><img class="brand-logo" src="/images/logo.png?v=3" alt="Purebaric"></a>
@@ -328,13 +324,14 @@ input[type=range]::-moz-range-thumb{width:20px;height:20px;border-radius:50%;bac
   <div class="layout">
     <div class="col">
       <div class="hero-below">
-        <span class="eyebrow2">● Now delivering across Utah</span> <span class="bf-pill bf-only">Black Friday: $200 off, ends Nov 27</span>
+        <span class="eyebrow2">● Now delivering across Utah</span>
         <h1>Hyperbaric chamber rentals at home</h1>
         <p>Daily 1.5 ATA hyperbaric sessions at home, with 99.9% oxygen via mask and no per-session fees.</p>
         <div class="hero-ctas">
           <a class="btn btn-primary" href="/book">Book a chamber</a>
           <a class="btn btn-ghost" href="/pricing">See pricing</a>
         </div>
+        <p class="hero-phone">Questions? Call or text <a href="tel:+18019010873" data-pb-placement="hero">(801) 901-0873</a>. <span class="hero-phone-hours">Mon–Sat, 8:00 AM – 6:00 PM MT.</span></p>
         <!-- Baseline rating is baked in so the row shows at once (scripts/bake-hero-rating.js refreshes it); the live reviews call corrects or hides it. -->
         <div class="hero-trust" id="heroTrust">
           <span class="rating" id="heroRating" aria-label="Rated 5.0 out of 5 from 6 verified reviews"><span class="stars" id="heroStars" aria-hidden="true">★★★★★</span><strong id="heroScore">5.0</strong><a class="count" id="heroCount" href="#reviewsBand">(6 verified reviews)</a></span>
@@ -542,10 +539,8 @@ input[type=range]::-moz-range-thumb{width:20px;height:20px;border-radius:50%;bac
 <div class="promo-band"><div class="wrap">
   <div class="promo-card">
     <div>
-      <h2 class="bf-off">Occasional promotions from Purebaric</h2>
-      <p class="bf-off">Leave your email and we will let you know when we run a promotion on chamber rentals. No spam, unsubscribe anytime.</p>
-      <h2 class="bf-only">Not ready to book yet?</h2>
-      <p class="bf-only">Leave your email and we will reach out before the Black Friday offer ends on Friday, Nov 27. No spam, unsubscribe anytime.</p>
+      <h2>Occasional promotions from Purebaric</h2>
+      <p>Leave your email and we will let you know when we run a promotion on chamber rentals. No spam, unsubscribe anytime.</p>
     </div>
     <form class="promo-form" id="promoForm" novalidate>
       <input type="text" name="bot-field" tabindex="-1" autocomplete="off" style="display:none" aria-hidden="true">
@@ -571,6 +566,7 @@ input[type=range]::-moz-range-thumb{width:20px;height:20px;border-radius:50%;bac
         <li><a href="/about">About</a></li><li><a href="/reviews">Reviews</a></li><li><a href="/faq">FAQ</a></li><li><a href="/contact">Contact</a></li><li><a href="/safety">Safety &amp; disclosures</a></li><li><a href="/terms">Terms</a></li><li><a href="/privacy">Privacy</a></li><li><a href="/sms-consent">SMS Consent</a></li></ul></div>
       <div class="foot-col"><h5>Get in touch</h5><ul>
         <li><a href="mailto:hello@purebaric.com">hello@purebaric.com</a></li>
+        <li>Call or text <a href="tel:+18019010873" data-pb-placement="footer">(801) 901-0873</a></li>
         <li class="foot-muted" style="margin-top:12px">Mon–Sat, 8:00 AM – 6:00 PM MT</li>
         <li class="foot-muted">Lehi, UT</li></ul></div>
     </div>
@@ -672,11 +668,11 @@ function submitAreaWaitlist(s){s=s||'';var nameEl=document.getElementById('awNam
     var email=inp.value.trim();
     if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){ note.className='promo-note err'; note.textContent='Please enter a valid email address.'; inp.focus(); return; }
     var orig=btn.textContent; btn.disabled=true; btn.textContent='Adding…'; note.className='promo-note'; note.textContent='';
-    var data=new URLSearchParams(); data.set('email',email); data.set('source',window.PB_BF?'black-friday':'homepage'); data.set('bot-field',f.querySelector('[name="bot-field"]').value);
+    var data=new URLSearchParams(); data.set('email',email); data.set('source','homepage'); data.set('bot-field',f.querySelector('[name="bot-field"]').value);
     fetch('/api/promo-join',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:data.toString()})
       .then(function(r){return r.json().then(function(j){return {ok:r.ok,j:j};});})
       .then(function(x){
-        if(x.ok&&x.j&&x.j.ok){ note.className='promo-note ok'; note.textContent='You are on the list. We will email you when we run a promotion.'; inp.value=''; window.trackPurebaricEvent?.('promo_signup',{source:window.PB_BF?'black-friday':'homepage'}); window.trackPurebaricMeta?.('Subscribe',{content_category:window.PB_BF?'black-friday':'homepage'}); }
+        if(x.ok&&x.j&&x.j.ok){ note.className='promo-note ok'; note.textContent='You are on the list. We will email you when we run a promotion.'; inp.value=''; window.trackPurebaricEvent?.('promo_signup',{source:'homepage'}); window.trackPurebaricMeta?.('Subscribe',{content_category:'homepage'}); }
         else { note.className='promo-note err'; note.textContent=(x.j&&x.j.message)||'Something went wrong. Please try again.'; }
       })
       .catch(function(){ note.className='promo-note err'; note.textContent='Something went wrong. Please try again.'; })

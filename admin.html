@@ -3541,7 +3541,7 @@ The Purebaric team</textarea></div>
       }
       note.textContent = (res.billingUpdated ? 'Billing dates and rate updated from the Stripe subscription. ' : '') + (n
         ? `Stripe shows ${n} payment${n === 1 ? '' : 's'} totalling $${Number(res.total).toLocaleString('en-US')}. Marked ${r.paymentStatus}.`
-        : 'No payments found in Stripe for this rental (matched by its payment link and the renter email).');
+        : 'No payments found in Stripe for this rental (matched by its payment link, its Stripe subscription and the renter email).');
       toast('Payments synced from Stripe');
       await loadRentals();
     } catch (err) { note.textContent = ''; toast(err.message, true); }
