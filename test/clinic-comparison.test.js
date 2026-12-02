@@ -140,17 +140,11 @@ function servedFiles() {
   return out;
 }
 
-// pricing.html row 25 (footnote) was NOT applied: Demand Gen's row 25 text names clinics.
-// The existing footnote still names two clinics, so it is cut out of the scan below and
-// tracked by the todo test after it. Remove the cut once a clinic-name-free footnote is signed.
-const FOOTNOTE = /<p class="finep">Clinic prices are published one-hour session prices[\s\S]*?<\/p>/;
-
-test("no clinic names appear in any served file (pricing footnote tracked separately)", () => {
+test("no clinic names appear in any served file", () => {
   const files = servedFiles();
   assert.ok(files.length > 50);
   for (const rel of files) {
     let text = read(rel);
-    if (rel === "pricing.html") text = text.replace(FOOTNOTE, "");
     for (const re of CLINIC_NAMES) {
       assert.doesNotMatch(text, re, `${rel} names a clinic: ${re}`);
     }
@@ -163,14 +157,20 @@ test("no links inside the clinic comparison blocks on / and /pricing", () => {
   const iEnd = index.indexOf("</section>", iStart);
   const pricing = read("pricing.html");
   const pStart = pricing.indexOf(`<h2>${HEADING}</h2>`);
-  const pEnd = pricing.indexOf('<p class="finep">', pStart);
+  const pEnd = pricing.indexOf("</section>", pStart);
   for (const block of [index.slice(iStart, iEnd), pricing.slice(pStart, pEnd)]) {
     assert.ok(block.length > 400);
     assert.doesNotMatch(block, /<a[\s>]|https?:|www\./i);
   }
 });
 
-test("pricing footnote names no clinics", { todo: "row 25 not applied: signed row 25 text names clinics; needs a clinic-name-free footnote from Demand Gen" }, () => {
-  const m = read("pricing.html").match(FOOTNOTE);
-  assert.ok(!m, "old footnote (names Foothill Wellness and SLC Lymphatic Care) is still present");
+test("the /pricing clinic footnote is deleted (DG sign-off, Dec 2 12:53 AM MT, option a)", () => {
+  const pricing = read("pricing.html");
+  assert.doesNotMatch(pricing, /<p class="finep">/);
+  assert.doesNotMatch(pricing, /Clinic prices are published/);
+  assert.doesNotMatch(pricing, /checked November 2026/);
+  assert.doesNotMatch(pricing, /\$129|\$175/);
+  // The comparison grid is the last thing in its section: no empty wrapper left behind.
+  assert.doesNotMatch(pricing, /<\/div>\s*<div class="[^"]*">\s*<\/div>/);
+  assert.match(pricing, /<\/div>\n  <\/div>\n<\/section>/);
 });
