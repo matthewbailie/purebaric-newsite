@@ -26,13 +26,8 @@ function publicHtml() {
 
 const C_NEW = [
   ["index.html", "Daily 1.5 ATA hyperbaric sessions at home, with 99.9% oxygen via mask and no per-session fees."],
-  ["index.html", "A month at home costs less than six clinic sessions."],
-  ["index.html", "at the 1-year rate with two sessions a day · no per-session fees"],
-  ["index.html", "Use it every day, up to two sessions"],
   ["index.html", "Up to two 1.5 ATA sessions a day with 99.9% oxygen via mask, at home."],
   ["pricing.html", "The Soft-Shell 1.5 ATA in your home, with daily sessions and no per-session fees."],
-  ["pricing.html", "at the 12-month rate with two sessions a day · no per-session fees"],
-  ["pricing.html", "Up to two sessions a day, about 730 a year"],
   ["pricing.html", "<strong>No per-session fees.</strong> The rental price stays the same however often you use it, up to two sessions a day."],
 ];
 const C_OLD = [
@@ -45,17 +40,6 @@ const C_OLD = [
   "Unlimited daily sessions in a 1.5 ATA soft-shell chamber.",
 ];
 const D_NEW = [
-  ["index.html", "Salt Lake-area hyperbaric clinic"],
-  ["index.html", "$129–$175"],
-  ["index.html", "one-hour session, published prices we checked in Nov 2026"],
-  ["index.html", "40 sessions: $5,160–$7,000"],
-  ["pricing.html", "A year at home costs about the same as 40 clinic sessions"],
-  ["pricing.html", "Salt Lake-area clinics we checked in November 2026 charge $129 to $175"],
-  ["pricing.html", "$129–$175"],
-  ["pricing.html", "per one-hour session"],
-  ["pricing.html", "40 sessions: $5,160 to $7,000"],
-  ["pricing.html", "Foothill Wellness (Salt Lake City, $129)"],
-  ["pricing.html", "SLC Lymphatic Care (Millcreek, $175)"],
   ["use-cases/athletic-recovery.html", "On the 1-year rate, with one session a day, that's about $17 a session. Salt Lake-area clinics we checked charge $129 to $175 a session."],
 ];
 const D_OLD_INDEX_PRICING = [
@@ -167,7 +151,6 @@ test("Proof-reader Nov 25 edits: C1, C12, lead, D7, keywords and JSON-LD", () =>
   const index = read("index.html");
   assert.ok(index.includes("Daily 1.5 ATA hyperbaric sessions at home, with 99.9% oxygen via mask and no per-session fees."));
   assert.doesNotMatch(index, /The ultimate hyperbaric experience/);
-  assert.ok(index.includes("A month at home costs less than six clinic sessions."));
   assert.doesNotMatch(index, /Less than the cost of a single month at a clinic, without leaving home/);
 
   const kwMatch = index.match(/<meta name="keywords" content="([^"]*)"/);

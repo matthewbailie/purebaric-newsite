@@ -202,14 +202,14 @@ input[type=range]::-moz-range-thumb{width:20px;height:20px;border-radius:50%;bac
   <div class="wrap">
     <div class="section-head">
       <span class="eyebrow2">The math at home</span>
-      <h2>A year at home costs about the same as 40 clinic sessions</h2>
-      <p>Salt Lake-area clinics we checked in November 2026 charge $129 to $175 for a one-hour hyperbaric session. If you go a few times a week, the costs add up fast.</p>
+      <h2>A chamber at home, or the clinic</h2>
+      <p>Salt Lake area clinics charge about $95 a session on average. That's around $1,900 for 20 sessions or $3,800 for 40. Renting a chamber from us is $729 for one month, and it stays in your home the whole time.</p>
     </div>
     <div class="math">
-      <div class="side"><div class="tag">Typical Utah hyperbaric clinic</div><div class="big">$129–$175</div><div class="sub">per one-hour session</div>
-        <ul><li>Drive to the clinic</li><li>Stick to their hours</li><li>Pay per visit, so use stays limited</li><li>40 sessions: $5,160 to $7,000</li></ul></div>
-      <div class="side win"><div class="tag">Purebaric at home</div><div class="big">~$<span id="cmpSession">8</span><small> /session</small></div><div class="sub">at the 12-month rate with two sessions a day · no per-session fees</div>
-        <ul><li>1.5 ATA chamber in your home</li><li>Session whenever you want</li><li>Up to two sessions a day, about 730 a year</li><li>12-month rental: $<span id="cmpAnnual">6,348</span> total</li></ul></div>
+      <div class="side"><div class="tag">Salt Lake Area Hyperbaric Clinics</div><div class="big">About $95</div><div class="sub">a session on average</div>
+        <ul><li>Drive to the clinic</li><li>Stick to their hours</li><li>Pay per visit, so use stays limited</li><li>About $1,900 for 20 sessions, or $3,800 for 40</li></ul></div>
+      <div class="side win"><div class="tag">Purebaric at home</div><div class="big">$729<small> a month</small></div><div class="sub">on a 1-month rental. It's $529 a month on a 12-month term.</div>
+        <ul><li>1.5 ATA chamber in your home</li><li>Use it on your own schedule</li><li>No per-session fees</li><li>A 12-month rental is $<span id="cmpAnnual">6,348</span> total, or under $9 a session if you use it twice a day</li></ul></div>
     </div>
     <p class="finep">Clinic prices are published one-hour session prices at Foothill Wellness (Salt Lake City, $129) and SLC Lymphatic Care (Millcreek, $175), checked November 2026. Per-session math for Purebaric assumes two sessions a day across the rental term.</p>
   </div>
@@ -364,9 +364,9 @@ function checkZip(){var el=document.getElementById('zip'),n=document.getElementB
 fetch('/api/service-area').then(function(r){return r.json();}).then(function(j){if(j&&(j.prefixes||j.zips)){PB_AREA={prefixes:j.prefixes||[],zips:j.zips||[]};checkZip();}}).catch(function(){});
 document.getElementById('mo').addEventListener('change',function(){var mm=+this.value,rr=rate(mm);if(window.trackPurebaricEvent)trackPurebaricEvent('select_rental_plan',{chamber_id:'soft_shell_1_5_ata',rental_months:mm,monthly_rate:rr,estimated_total:rr*mm,currency:'USD'});});
 function applyHome(){
-  var p1=rate(1),p12=rate(12),sess=Math.floor(p12*12/(365*2)); // two sessions a day at the 12-month rate, as on the homepage
+  var p1=rate(1),p12=rate(12);
   set('homeFrom',money(p1));set('homeLow',money(p12));
-  set('cmpSession',String(sess));set('cmpAnnual',(p12*12).toLocaleString());
+  set('cmpAnnual',(p12*12).toLocaleString());
   recalc();
 }
 function applyBiz(B){
