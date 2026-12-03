@@ -372,16 +372,40 @@ test("T8a: 2 of 2 known source → '2 of 2', Too few to judge, 'Proposed: 75% by
   assert.equal(ex.kr.KR6.status, "few");
   assert.match(ex.kr.KR6.goal, /75% by Dec 15/);
 });
-test("T18a/T18b: I8 Not tracked yet with its target and no input; 'No goal yet' nowhere", () => {
+test("T18a: R28 shipped and no check-in logged yet → I8 counts January check-ins due so far against 'Every check-in due date met'", () => {
+  const rentals = [
+    { id: "r1", status: "active", stripeSubscriptionId: "sub_sam", endDate: "2027-01-06" },
+    { id: "r2", status: "active", stripeSubscriptionId: "sub_lisa", endDate: "2027-01-19" },
+    { id: "r3", status: "active", stripeSubscriptionId: "sub_mike", endDate: "2027-01-25" },
+  ];
+  const { ex } = build({ rentals });
+  assert.notEqual(ex.rows.I8.status, "nt");
+  assert.match(ex.rows.I8.text, /^\d+ of \d+$/);
+  assert.equal(ex.rows.I8.target, S("S-I8-ON"));
+  assert.equal(S("S-I8-ON"), "Every check-in due date met");
+  // Jan 6 check-in is due Dec 7, within 7 days of Dec 2, none logged → 0 of 1, At risk
+  assert.equal(ex.rows.I8.text, "0 of 1");
+  assert.equal(ex.rows.I8.status, "risk");
+});
+test("T18b: 'No goal yet' appears nowhere", () => {
   const { ex } = build();
-  assert.equal(ex.rows.I8.status, "nt");
-  assert.equal(ex.rows.I8.value, null);
-  assert.ok(ex.rows.I8.target);
   assert.ok(!JSON.stringify(ex).includes("No goal yet"));
 });
 test("T25b: /api/pricing failed → 'Published rates: No data yet'", () => {
   const { ex } = build({}, { pricing: null });
   assert.equal(ex.drills.keep.rates, S("S-RATES-ERR"));
+});
+test("T25b/X: a missing or non-positive rate is skipped, never shown as $0; rows use S-RATE-ROW", () => {
+  const pricing = { months: { 12: 529, 4: 0 }, business: { 3: 929 } }; // 4-month missing/zero is not a fake $0
+  const { ex } = build({}, { pricing });
+  const rows = ex.drills.keep.rates;
+  assert.ok(Array.isArray(rows));
+  assert.equal(rows.length, 2);
+  assert.equal(rows[0].row, "Home · 12 months · $529 a month");
+  assert.equal(rows[1].row, "Business · 3 months · $929 a month");
+  assert.ok(!JSON.stringify(rows).includes("$0"));
+  const { ex: empty } = build({}, { pricing: { months: {}, business: {} } });
+  assert.equal(empty.drills.keep.rates, S("S-RATES-ERR"));
 });
 test("T23a: payload holds no name, email, phone or Stripe id", () => {
   const { ex } = build();
@@ -496,6 +520,18 @@ test("T14a/T14b: a lead from Sat 5:30 PM MT with no touch is not waiting at Mon 
   assert.equal(X().waitingForReply(input, msAt("2026-12-07", "09:10")), 1);
   const { ex } = build({ contacts: [lead], bookings: [] }, { nowMs: msAt("2026-12-07", "09:10") });
   assert.equal(ex.rows.I4.status, "risk");
+});
+test("T14a/X: a booking or waitlist lead leaves I4 when its status moves on, or when it is marked contacted or notified", () => {
+  const booking = { id: "b_w", status: "new", bookingMode: "request", firstName: "Book", lastName: "Wait", email: "bw@example.com", createdAt: iso("2026-11-20", "10:00") };
+  const wl = { id: "w_w", status: "queued", createdAt: iso("2026-11-20", "10:00") };
+  const now = msAt("2026-12-02", "14:41");
+  assert.equal(X().waitingForReply({ contacts: [], bookings: [booking], waitlist: [wl] }, now), 2);
+  assert.equal(X().waitingForReply({ contacts: [], bookings: [{ ...booking, contactedAt: iso("2026-11-20", "12:00") }], waitlist: [wl] }, now), 1);
+  assert.equal(X().waitingForReply({ contacts: [], bookings: [{ ...booking, status: "scheduled" }], waitlist: [wl] }, now), 1);
+  assert.equal(X().waitingForReply({ contacts: [], bookings: [booking], waitlist: [{ ...wl, notifiedAt: iso("2026-11-21", "09:00") }] }, now), 1);
+  assert.equal(X().waitingForReply({ contacts: [], bookings: [booking], waitlist: [{ ...wl, status: "converted" }] }, now), 1);
+  const listed = { id: "c_w", origin: "form", channel: "email", status: "active", name: "Listed", email: "listed@example.com", firstContactAt: iso("2026-11-20", "10:00"), createdAt: iso("2026-11-20", "10:00"), touches: [{ at: iso("2026-11-20", "11:00"), how: "email" }] };
+  assert.equal(X().waitingForReply({ contacts: [listed], bookings: [], waitlist: [] }, now), 0);
 });
 test("T15c: no chamber freed while someone waited → I2 shows the empty line and no status", () => {
   const { ex } = build();

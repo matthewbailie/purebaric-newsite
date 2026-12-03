@@ -48,7 +48,27 @@
       "to": 18
     },
     "contactClickSince": "2026-12-02T07:24:00Z",
-    "provisionalUntil": "2026-12-21"
+    "provisionalUntil": "2026-12-21",
+    "publishedRates": [
+      {
+        "plan name": "Home · 12 months",
+        "source": "months",
+        "length": "12",
+        "term": "a month"
+      },
+      {
+        "plan name": "Home · 4 months",
+        "source": "months",
+        "length": "4",
+        "term": "a month"
+      },
+      {
+        "plan name": "Business · 3 months",
+        "source": "business",
+        "length": "3",
+        "term": "a month"
+      }
+    ]
   },
   "payingStatuses": [
     "active",

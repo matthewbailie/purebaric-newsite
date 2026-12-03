@@ -357,14 +357,12 @@ function buildExecutive({ report, input = {}, pricing = null, nowMs = Date.now()
   const in60 = linked.filter((r) => r.endDate > asOfDay && r.endDate <= addDays(asOfDay, 60));
   if (!stripeOk) { rows.I8 = nodata(); rows.I9 = nodata(); }
   else {
-    if (!anyCheckIn) rows.I8 = nt({ target: S("S-I8-TS") });
-    else {
-      const due = in60.filter((r) => checkBy(r) <= addDays(today, 7));
-      const ok = due.filter(onTime).length;
-      const missed = due.some((r) => checkBy(r) < today && !onTime(r));
-      const soon = due.some((r) => !onTime(r) && checkBy(r) >= today);
-      rows.I8 = cell(ok, `${ok} of ${due.length}`, missed ? "off" : soon ? "risk" : "ok");
-    }
+    // R28 has shipped: I8 always counts due check-ins, even when none are logged yet (T18a, Dec 2 7:20 PM).
+    const due = in60.filter((r) => checkBy(r) <= addDays(today, 7));
+    const okN = due.filter(onTime).length;
+    const missed = due.some((r) => checkBy(r) < today && !onTime(r));
+    const soon = due.some((r) => !onTime(r) && checkBy(r) >= today);
+    rows.I8 = cell(okN, `${okN} of ${due.length}`, missed ? "off" : soon ? "risk" : "ok", { target: S("S-I8-ON"), targetShort: S("S-I8-TS") });
     if (!anyAnswer) rows.I9 = nt({ target: S("S-I9-TS") });
     else {
       const answered = in60.filter((r) => r.renewal && r.renewal.answer && r.renewal.answer !== "no_answer");
@@ -485,10 +483,25 @@ function buildExecutive({ report, input = {}, pricing = null, nowMs = Date.now()
   });
 
   // Drill extras (R19, R25, S2)
-  const rates = pricing && pricing.months && typeof pricing.months === "object"
-    ? [["Home", 12, pricing.months], ["Home", 4, pricing.months], ["Business", 3, pricing.business || {}]]
-      .filter(([, n, src]) => Number(src[n]) > 0).map(([kind, n, src]) => ({ label: `${kind} · ${n} months`, text: `${usd(Number(src[n]))} a month` }))
-    : null;
+  // R25: plan name, price and term come from the pricing payload (same source as /api/pricing) plus
+  // executive.publishedRates (which lengths to show). A missing or non-positive price is skipped, never $0.
+  function rateRows(pricing) {
+    const specs = (X.publishedRates || (pricing && pricing.rates) || []);
+    if (!pricing || !Array.isArray(specs) || !specs.length) return null;
+    const out = [];
+    for (const r of specs) {
+      const name = r["plan name"] || r.planName || r.name;
+      const term = r.term;
+      let amount = r.price;
+      if (amount == null && r.source && r.length != null && pricing[r.source]) amount = pricing[r.source][r.length];
+      const n = Number(amount);
+      if (!name || !term || !Number.isFinite(n) || n <= 0) continue;
+      const price = usd(n);
+      out.push({ label: name, text: `${price} ${term}`, row: fill("S-RATE-ROW", { "plan name": name, price, term }) });
+    }
+    return out.length ? out : null;
+  }
+  const rates = rateRows(pricing);
   const keptRow = rowById("renewals_kept");
   const drills = {
     keep: { rates: rates && rates.length ? rates : S("S-RATES-ERR"), kept: stripeOk ? (keptRow.display || "").replace(" due", "") : NODATA(),

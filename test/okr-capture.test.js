@@ -202,3 +202,16 @@ test("X-spend: Leads by Campaign — an OK Meta read with no row for the campaig
   assert.equal(off.find((g) => g.campaignId === "g").spendDisplay, "No data yet");
   assert.equal(run(true).find((g) => g.campaignId === "g").spendDisplay, "$0.00 (live from Google Ads)");
 });
+
+test("X-toast: They replied uses S-P2-WB-REPLY-SAVED; S-P2-WB-REPLY stays the button label", () => {
+  const fs = require("fs");
+  const path = require("path");
+  const src = fs.readFileSync(path.join(__dirname, "../admin-goals-capture.js"), "utf8");
+  assert.match(src, /S\('S-P2-WB-REPLY-SAVED'\)/);
+  assert.match(src, /S\('S-P2-WB-REPLY'\)/);
+  const toastLine = src.split("\n").find((l) => l.includes("S-P2-WB-REPLY-SAVED"));
+  assert.ok(toastLine && toastLine.includes("toast"));
+  const btnLine = src.split("\n").find((l) => l.includes("S-P2-WB-REPLY'") && !l.includes("SAVED"));
+  assert.ok(btnLine && btnLine.includes("S-P2-WB-REPLY"));
+  assert.ok(!btnLine.includes("toast("));
+});

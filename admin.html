@@ -2147,10 +2147,12 @@ The Purebaric team</textarea></div>
     _mxPeriod = p;
     withPanelLoading(['analytics'], loadMetrics).catch(err => toast(err.message, true));
   }
-  function openOkrTab(tab) {
+  function openOkrTab(tab, id) {
     const t = GOALS_TAB[tab] || tab;
     if (t === 'analytics-data') return showAnalyticsSub('data');
     if (t === 'analytics-leads') return showAnalyticsSub('leads');
+    // T19a: Open in Leads from I5 already filters to follow-ups due, same as the Home 'Leads to follow up' card.
+    if (t === 'contacts' && id === 'I5' && typeof _leadsUi === 'object') { _leadsUi.view = 'active'; _leadsUi.due = true; }
     const btn = document.querySelector('.tab-btn[data-tab="' + t + '"]');
     if (btn) btn.click();
   }

@@ -23,8 +23,13 @@ function payload(over = {}) {
   const input = { period: "week", nowMs: NOW, subs: [], stripe: { configured: true }, fetchedAt: { portalMs: NOW, stripeMs: NOW }, machines: [], rentals: [],
     config: JSON.parse(JSON.stringify(realConfig)), ga: { ok: true, readMs: NOW, from: "2026-11-30", to: "2026-12-02", adsCostTo: "2026-12-01", adsCost: {}, has: {}, scroll: {}, device: {} },
     meta: { ok: true, configured: true, readMs: NOW, total: 0 }, bookings: [], waitlist: [], customers: [], contacts: [], ...over };
-  return X.buildExecutive({ report: C.buildReport(input), input, nowMs: NOW, portalOk: true });
+  const pricing = over.pricing !== undefined ? over.pricing : { months: { 12: 1, 4: 2 }, business: { 3: 3 } };
+  return X.buildExecutive({ report: C.buildReport(input), input, pricing, nowMs: NOW, portalOk: true });
 }
+const RATE_BITS = (() => {
+  const rs = payload().drills.keep.rates;
+  return Array.isArray(rs) ? rs.flatMap((r) => [r.label, r.text, r.row]) : [];
+})();
 const textOf = (html) => html.replace(/<style[\s\S]*?<\/style>/g, "").replace(/<[^>]+>/g, "\n").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'")
   .split("\n").map((s) => s.trim()).filter(Boolean);
 
@@ -54,10 +59,11 @@ const STATES = () => {
 };
 test("R20/R24 X-strings-only: every visible text in every state is a frozen string (placeholders filled) or a number", () => {
   const texts = Object.values(strings).flatMap((t) => t.split("|"));
-  const pats = texts.map((t) => new RegExp("^" + t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\\\{[a-z]+\\\}/g, ".+") + "$"));
+  const pats = texts.map((t) => new RegExp("^" + t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\\\{[^}]+\\\}/g, ".+") + "$"));
   const known = (t) => {
     if (/^[\s·‹›✓!○–—?✕:+−$0-9,.%()/a-z-]*$/.test(t) || ["i", "▾", "▴"].includes(t)) return true;
     if (texts.includes(t) || pats.some((p) => p.test(t))) return true;
+    if (RATE_BITS.includes(t)) return true;
     const parts = t.split(/ · |: /).filter(Boolean);
     if (parts.length > 1) return parts.every(known);
     return /^Goal \d$/.test(t); // eyebrow = S-D-GOAL + number
@@ -144,4 +150,38 @@ test("T19a/T19b: a row links to its drill with the item open; the drill's back l
   assert.match(s.populated, /href="#okrs\/fill\/i5"/);
   assert.match(s.fill, /<details open data-id="I5" id="gx-i5"/);
   assert.match(s.fill, /class="back" href="#okrs"/);
+});
+
+test("T17a/D9: the O3 card shows 'Added by you' under the rows; the empty state (no hand-added lead) hides the line", () => {
+  const mk = (channel) => ({ id: "k-" + channel, origin: "manual", channel, status: "active", name: "N " + channel, firstContactAt: "2026-12-01T17:00:00.000Z", createdAt: "2026-12-01T17:00:00.000Z" });
+  const web = { id: "k-web", origin: "form", channel: "email", status: "active", name: "Web", email: "w@example.com", firstContactAt: "2026-12-01T17:00:00.000Z", createdAt: "2026-12-01T17:00:00.000Z" };
+  const html = G.html({ data: payload({ contacts: [web, mk("marketplace")] }), openRows: new Set(["O3"]) });
+  assert.match(html, new RegExp(strings["S-ADDED"] + ": Marketplace 1"));
+  assert.match(html, /class="small added"/);
+  const empty = G.html({ data: payload({ contacts: [web], bookings: [], waitlist: [] }), openRows: new Set(["O3"]) });
+  assert.doesNotMatch(empty, new RegExp(strings["S-ADDED"]));
+  assert.doesNotMatch(empty, /class="small added"/);
+  assert.ok(empty.includes(strings["S-COVER-SHORT"]));
+});
+test("T27a: a KSL lead (and a DM lead) show by name under Added by you on the O3 card", () => {
+  const mk = (channel) => ({ id: "k-" + channel, origin: "manual", channel, status: "active", name: "N " + channel, firstContactAt: "2026-12-01T17:00:00.000Z", createdAt: "2026-12-01T17:00:00.000Z" });
+  const html = G.html({ data: payload({ contacts: [mk("ksl"), mk("dm")] }), openRows: new Set(["O3"]) });
+  assert.match(html, new RegExp(strings["S-ADDED"] + ": " + strings["S-CH-KSL"] + " 1 · " + strings["S-CH-DM"] + " 1"));
+});
+test("T19a: 'Open in Leads' on I5 is marked to open the Leads tab filtered to due", () => {
+  const s = STATES().fill;
+  assert.match(s, /data-open="Leads"[^>]*data-for="I5"[^>]*data-lead-due="1"/);
+});
+test("T18a: the Goals page has no inputs (check-ins are logged on Rentals)", () => {
+  const rentals = [{ id: "r1", status: "active", stripeSubscriptionId: "sub_x", endDate: "2027-01-06" }];
+  const html = Object.values(STATES()).join("\n") + G.html({ data: payload({ rentals }), openRows: new Set(["O2"]) });
+  assert.doesNotMatch(html, /<(input|textarea|select)\b/i);
+});
+test("T25: published rates use S-RATE-ROW; a failed pricing read shows S-RATES-ERR; the drill note is labeled", () => {
+  const keep = STATES().keep;
+  assert.match(keep, /Home · 12 months/);
+  assert.match(keep, /\$1 a month/);
+  const none = G.html({ data: payload({ pricing: null }), view: { drill: "keep", item: "I11" } });
+  assert.ok(none.includes(strings["S-RATES-ERR"]));
+  assert.ok(keep.includes(strings["S-DRILL-NOTE"]));
 });

@@ -1,7 +1,7 @@
 {
- "_source": "purebaric-team/product/okr-executive/strings.md (FROZEN Wed Dec 2, 2026, 3:08 PM MT; S-I13-ERR added 6:45 PM MT)",
+ "_source": "purebaric-team/product/okr-executive/strings.md (FROZEN Wed Dec 2, 2026, 3:08 PM MT; S-I13-ERR added 6:45 PM MT; S-DRILL-NOTE, S-P2-WB-REPLY-SAVED, S-RATE-ROW added 7:20 PM MT)",
  "strings": {
-  "S-NAV": "Home|Rental requests|Rentals|Chambers|Customers|Waitlist|Leads|Reviews|Pricing & Payments|Service Area|Delivery availability|Notifications|Outreach|Site OKRs & Analytics|Admin|Analytics & Data|Leads by Campaign|☰|i|▾|▴",
+  "S-NAV": "Home\\|Rental requests\\|Rentals\\|Chambers\\|Customers\\|Waitlist\\|Leads\\|Reviews\\|Pricing & Payments\\|Service Area\\|Delivery availability\\|Notifications\\|Outreach\\|Site OKRs & Analytics\\|Admin\\|Analytics & Data\\|Leads by Campaign\\|☰\\|i\\|▾\\|▴",
   "S-TAB": "Goals",
   "S-PERIOD-W": "Week",
   "S-PERIOD-M": "Month",
@@ -401,6 +401,9 @@
   "S-I20-RK": "1 or more with the channel set to Other",
   "S-C1-L": "Paid ad spend",
   "S-C1-D": "What we spent on Google and Meta ads in the period.",
-  "S-C2-L": "Cost per lead"
+  "S-C2-L": "Cost per lead",
+  "S-DRILL-NOTE": "Note",
+  "S-P2-WB-REPLY-SAVED": "Reply saved.",
+  "S-RATE-ROW": "{plan name} · {price} {term}"
  }
 }

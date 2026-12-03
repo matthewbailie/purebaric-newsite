@@ -168,7 +168,7 @@
           const send = (undo) => d.api('/api/admin/customers/' + encodeURIComponent(id), { method: 'PATCH', body: JSON.stringify({ winBack: { step, undo } }) });
           const res = await send(on);
           c.winBack = res.customer && res.customer.winBack; s.saving = null; s.draw(); d.changed && d.changed();
-          if (!on) toast(step === 'sent' ? S('S-P2-WB-SAVED') : S('S-P2-WB-REPLY'), async () => {
+          if (!on) toast(step === 'sent' ? S('S-P2-WB-SAVED') : S('S-P2-WB-REPLY-SAVED'), async () => {
             try { const u = await send(true); c.winBack = u.customer && u.customer.winBack; s.draw(); d.changed && d.changed(); } catch (err) { toast(S('S-P2-FAIL')); }
           });
         } catch (err) { s.saving = null; s.draw(); toast(S('S-P2-FAIL')); }

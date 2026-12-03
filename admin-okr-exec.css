@@ -40,6 +40,7 @@ color:var(--gx-ink);font-size:15px;line-height:1.45;overflow-x:clip;min-width:0}
 .gx .pill-wrap{display:flex;gap:6px;align-items:center;position:relative;z-index:2}
 .gx .rows-btn{position:relative;z-index:2;display:flex;width:100%;align-items:center;justify-content:space-between;min-height:44px;margin-top:8px;padding:0 2px;border:0;border-top:1px solid var(--gx-line);background:none;font:600 14px var(--font-sans,"Inter",system-ui,sans-serif);color:var(--gx-act);cursor:pointer}
 .gx .rows{list-style:none;margin:0;padding:0;position:relative;z-index:2}
+.gx .added{position:relative;z-index:2;margin:8px 0 4px}
 .gx .row{display:grid;grid-template-columns:24px minmax(0,1fr) auto;gap:2px 10px;align-items:center;min-height:44px;padding:6px 2px;border-top:1px solid var(--gx-line);color:inherit;text-decoration:none}
 .gx .row .nm,.gx summary .nm{font-size:14px;line-height:1.3}.gx .vt{text-align:right;white-space:nowrap;font-size:14px}.gx .v{font-weight:700}.gx .t{color:var(--gx-muted);font-size:12.5px;margin-left:6px}
 .gx .dot{width:22px;height:22px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font:700 12px/1 var(--font-sans,"Inter",system-ui,sans-serif)}
@@ -76,7 +77,7 @@ color:var(--gx-ink);font-size:15px;line-height:1.45;overflow-x:clip;min-width:0}
 .gx .list{background:var(--gx-card);border:1px solid var(--gx-line);border-radius:14px;overflow:hidden}.gx .list .lrow:first-child{border-top:0}
 @media(min-width:901px){.gx .rows-btn{display:none}}
 @media(max-width:900px){
- .gx .goal:not(.open) .rows{display:none}
+ .gx .goal:not(.open) .rows,.gx .goal:not(.open) .added{display:none}
  .gx .goals-head{flex-wrap:nowrap;align-items:center;margin-bottom:2px}.gx .seg{flex:none}.gx .goals-head h2{font-size:1.2rem}.gx .meta{font-size:12px}
  .gx .seg button{min-width:44px;padding:0 12px;font-size:13px}.gx .eyebrow{display:none}
  .gx .grid{gap:6px}.gx .goal{padding:12px 14px 4px}.gx .big{margin:2px 0 4px}.gx .big .n{font-size:36px}.gx .gapline{margin-top:4px}.gx .rows-btn{margin-top:4px}.gx .summary{margin-bottom:.7rem}}

@@ -49,7 +49,7 @@
   function firstPart(text) { return String(text == null ? '' : text).split(' · ')[0]; }
   function openBtn(tab, id) {
     const label = TAB_LABEL[tab] || tab;
-    return '<button type="button" class="back linkish" data-open="' + esc(tab) + '"' + (id ? ' data-for="' + esc(id) + '"' : '') + '>' + esc(fill('S-OPEN', { tab: label })) + '</button>';
+    return '<button type="button" class="back linkish" data-open="' + esc(tab) + '"' + (id ? ' data-for="' + esc(id) + '"' : '') + (id === 'I5' ? ' data-lead-due="1"' : '') + '>' + esc(fill('S-OPEN', { tab: label })) + '</button>';
   }
 
   function header(data, opts) {
@@ -93,7 +93,17 @@
     if (o.rows === false) return h + '</section>';
     h += '<button type="button" class="rows-btn" data-rows="' + g.id + '" aria-expanded="' + (open ? 'true' : 'false') + '"><span>' + esc(S('S-OPEN-ROWS')) + '</span><span aria-hidden="true">' + (open ? '▴' : '▾') + '</span></button>';
     h += '<ul class="rows">' + g.rows.map((id) => row(data, id, g.key)).join('') + '</ul>';
-    if (g.id === 'O3' && o.leadsNote) h += o.leadsNote;
+    if (g.id === 'O3') {
+      const bd = cellOf(data, 'KR5').breakdown || '';
+      const label = S('S-ADDED');
+      const i = bd.indexOf(label);
+      if (i >= 0) {
+        let line = bd.slice(i);
+        const note = (data.rows && data.rows.I14 && data.rows.I14.otherNote) || (data.drills && data.drills.leads && data.drills.leads.otherNote);
+        if (note) line += ' · ' + note;
+        h += '<p class="small added">' + esc(line) + '</p>';
+      }
+    }
     return h + '</section>';
   }
 
@@ -125,7 +135,7 @@
     if (c && c.note) out.push(c.note);
     if (id === 'I4' || id === 'I5') out.push(S('S-REPLY-NOTE'));
     if (c && c.status === 'nt' && S('S-' + id + '-N') && out.indexOf(S('S-' + id + '-N')) < 0 && id !== 'I17') out.push(S('S-' + id + '-N'));
-    return out.map((n) => '<p class="small note">' + esc(n) + '</p>').join('');
+    return out;
   }
   function updatedLine(data, id) { return (data.updated || '') + ((data.gaRows || []).indexOf(id) >= 0 && data.gaLag ? ' · ' + data.gaLag : ''); }
   function itemDl(data, id, c) {
@@ -134,7 +144,8 @@
     pairs.push([S('S-D-HOW'), S('S-' + id + '-H')], [S('S-D-SRC'), S('S-' + id + '-S')], [S('S-D-UPD'), updatedLine(data, id)], [S('S-D-GOAL'), S('S-' + id + '-G')]);
     if (/^KR/.test(id)) pairs.push([S('S-RULE'), S('S-' + id + '-RULE')]);
     else pairs.push([S('S-D-ON'), S('S-' + id + '-ON')], [S('S-D-RISK'), S('S-' + id + '-RK')], [S('S-WHY'), S('S-' + id + '-W')]);
-    return notesFor(data, id, c) + dlRows(pairs);
+    notesFor(data, id, c).forEach((n) => pairs.push([S('S-DRILL-NOTE'), n]));
+    return dlRows(pairs);
   }
   function drill(data, view, o) {
     const g = (data.goals || []).find((x) => x.key === view.drill);
