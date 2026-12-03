@@ -77,29 +77,26 @@ test("new paid starts are counted by MT start day and skip comps, incomplete and
   assert.equal(C.newPaidStarts(extra, "2026-10-20", "2026-10-20", c), 1); // Brooke, Oct 20 7:20 PM MT
 });
 
-test("on track / behind: stock with a deadline, flow with a period target, MRR hold-or-grow", () => {
-  // 5 of 6 with a free machine and a month left: on track. Same gap after the deadline: behind.
-  assert.equal(C.deadlineStatus({ current: 5, target: 6, deadline: "2026-12-24", day: "2026-11-24", freeMachines: 3 }), "on_track");
-  assert.equal(C.deadlineStatus({ current: 5, target: 6, deadline: "2026-12-24", day: "2026-12-25", freeMachines: 3 }), "behind");
-  assert.equal(C.deadlineStatus({ current: 6, target: 6, deadline: "2026-12-24", day: "2026-12-30" }), "on_track");
-  // No free machine: cannot close the gap.
-  assert.equal(C.deadlineStatus({ current: 5, target: 6, deadline: "2026-12-24", day: "2026-11-24", freeMachines: 0 }), "behind");
-  // Gap of 3 with 10 days left at one start a week: behind. Gap of 2: on track (two partial weeks).
-  assert.equal(C.deadlineStatus({ current: 0, target: 3, deadline: "2026-12-24", day: "2026-12-15" }), "behind");
-  assert.equal(C.deadlineStatus({ current: 0, target: 2, deadline: "2026-12-24", day: "2026-12-15" }), "on_track");
-  // Flow: 3 a week, Wednesday (3 of 7 days elapsed) needs 9/7 ≈ 1.29.
-  assert.equal(C.flowStatus({ actual: 1, targetForPeriod: 3, elapsed: 3, days: 7 }), "behind");
-  assert.equal(C.flowStatus({ actual: 2, targetForPeriod: 3, elapsed: 3, days: 7 }), "on_track");
+test("pace statuses: stock with a deadline, weekly flow, MRR hold-or-grow (shared Goals rules)", () => {
+  // Status calls come from the shared Goals pace rules (_lib/pace.js; full cases in test/okr-executive.test.js T3a–T3m).
+  const P = require("../netlify/functions/_lib/pace");
+  const dl = (o) => P.deadlineStatus({ startVal: 5, startDay: "2026-11-24", deadlineDay: "2026-12-24", maxPerWeek: 1, ...o }).status;
+  assert.equal(dl({ actual: 5, target: 6, today: "2026-11-24", free: 3 }), "ok");
+  assert.equal(dl({ actual: 6, target: 6, today: "2026-12-30" }), "ok");
+  assert.equal(dl({ actual: 5, target: 6, today: "2026-11-24", free: 0 }), "off"); // no free chamber: cannot close the gap
+  assert.equal(P.weeklyLeadsStatus({ actual: 1, targetPerWeek: 3, daysCompleted: 3 }).status, "risk");
+  assert.equal(P.weeklyLeadsStatus({ actual: 2, targetPerWeek: 3, daysCompleted: 3 }).status, "ok");
 
   const r = C.buildReport({ period: "week", nowMs: NOW, subs: SUBS, stripe: { configured: true }, machines: MACHINES, config: cfg() });
   const by = Object.fromEntries(r.rows.map((x) => [x.id, x]));
   assert.equal(by.paying_rentals.value, 5);
   assert.equal(by.paying_rentals.status, "on_track");
   assert.equal(by.paying_rentals.display, "5 of 8 machines");
-  // Week opened Mon Nov 23 with Charity still paying ($3,755); now $3,206 → behind the hold-or-grow guardrail.
+  // Week opened Mon Nov 23 with Charity still paying ($3,755); now $3,206. Down $549, less than the $641.20
+  // average rate per paying chamber → At risk (Goals R3 pace rule, _lib/pace.js), not Off track.
   assert.equal(by.mrr.value, 3206);
   assert.equal(by.mrr.target, 3755);
-  assert.equal(by.mrr.status, "behind");
+  assert.equal(by.mrr.status, "at_risk");
   assert.equal(by.net_mrr_change.value, -549);
   assert.equal(by.arpu.value, 641.2);
   assert.equal(by.paid_utilization.value, 0.625);
@@ -223,14 +220,14 @@ test("provisional config: targets and baselines are read from the config file, n
   const r = C.buildReport({ period: "week", nowMs: NOW, subs: SUBS, stripe: { configured: true }, machines: MACHINES, config: alt, ...fixtures() });
   const by = Object.fromEntries(r.rows.map((x) => [x.id, x]));
   assert.equal(by.paying_rentals.target, 9);
-  assert.equal(by.paying_rentals.status, "behind"); // gap 4 with ~4.3 weeks left but only 3 free machines
+  assert.equal(by.paying_rentals.status, "off_track"); // gap 4 but only 3 free machines (Goals R3 pace rule)
   assert.equal(by.real_leads.provisional, false);
   assert.equal(by.real_leads.target, 7);
-  assert.ok(["on_track", "behind"].includes(by.real_leads.status));
+  assert.ok(["on_track", "at_risk", "off_track"].includes(by.real_leads.status));
   assert.equal(r.config.provisionalCount, 10); // realLeads is in force; 10 remaining provisional rows
   // Default config: realLeads is in force (2026-11-29), so the row can be on track or behind; other provisional rows stay unmarked.
   const d = C.buildReport({ period: "week", nowMs: NOW, subs: SUBS, stripe: { configured: true }, machines: MACHINES, config: cfg() });
-  assert.ok(["on_track", "behind"].includes(d.rows.find((x) => x.id === "real_leads").status));
+  assert.ok(["on_track", "at_risk", "off_track"].includes(d.rows.find((x) => x.id === "real_leads").status));
   assert.equal(d.rows.find((x) => x.id === "real_leads").provisional, false);
   assert.equal(d.config.provisionalCount, 10);
 });
@@ -338,15 +335,15 @@ test("admin.html: Site OKRs & Analytics tab holds three sub-tabs; no separate Me
   assert.doesNotMatch(html, />Site analytics</);
   // Three sub-tabs, in this order, inside the analytics panel; Metrics content first, GA content after it.
   const panel = html.slice(html.indexOf('<section class="tab-panel" data-panel="analytics">'), html.indexOf("<!-- ───── Delivery availability"));
-  const okrsBtn = panel.indexOf('data-sub="okrs" onclick="showAnalyticsSub(\'okrs\')">OKRs, KPIs, and Metrics</button>');
+  const okrsBtn = panel.indexOf('data-sub="okrs" onclick="showAnalyticsSub(\'okrs\')">Goals</button>');
   const dataBtn = panel.indexOf('data-sub="data" onclick="showAnalyticsSub(\'data\')">Analytics &amp; Data</button>');
   const leadsBtn = panel.indexOf('data-sub="leads" onclick="showAnalyticsSub(\'leads\')">Leads by Campaign</button>');
   assert.ok(okrsBtn > 0 && dataBtn > okrsBtn && leadsBtn > dataBtn);
-  assert.ok(panel.indexOf('<div class="an-leads">') > panel.indexOf('id="okrTreeMount"') && panel.indexOf('id="lcTable"') > panel.indexOf('<div class="an-leads">'));
+  assert.ok(panel.indexOf('<div class="an-leads">') > panel.indexOf('id="goalsMount"') && panel.indexOf('id="lcTable"') > panel.indexOf('<div class="an-leads">'));
   const okrs = panel.indexOf('<div class="an-okrs">');
   assert.ok(okrs > dataBtn);
-  assert.ok(panel.indexOf('id="okrTreeMount"') > okrs);
-  assert.ok(panel.indexOf('id="anNote"') > panel.indexOf('id="okrTreeMount"'), "GA content follows the metrics content");
+  assert.ok(panel.indexOf('id="goalsMount"') > okrs);
+  assert.ok(panel.indexOf('id="anNote"') > panel.indexOf('id="goalsMount"'), "GA content follows the metrics content");
   assert.match(panel, /onclick="loadTraffic\(true\)">Refresh from Google Analytics<\/button>/);
   // CSS shows one sub-tab at a time (the funnel card dashboard-charts.js appends is hidden with the GA content).
   assert.match(html, /\.tab-panel\[data-panel="analytics"\]\.sub-okrs > :not\(\.an-subnav\):not\(\.an-okrs\):not\(\.tab-loading-status\) \{ display: none !important; \}/);
@@ -368,7 +365,7 @@ test("admin.html: Site OKRs & Analytics tab holds three sub-tabs; no separate Me
   assert.match(html, /api\('\/api\/admin\/campaign-leads'/);
   assert.match(html, /onclick="openAnalyticsData\(\);return false;"[^>]*>Analytics &amp; Data<\/a> tab under Site OKRs &amp; Analytics/);
   // Nothing from the metrics view goes into browser storage.
-  const start = html.indexOf("// ───────── OKRs, KPIs, and Metrics");
+  const start = html.indexOf("// ───────── Goals (read-only");
   const block = html.slice(start, html.indexOf("async function loadTraffic", start));
   assert.ok(start > 0 && block.length > 0);
   assert.doesNotMatch(block, /localStorage|sessionStorage|document\.cookie/);
@@ -399,7 +396,7 @@ test("Site OKRs & Analytics: sub-tab switching, deep links and lazy loads behave
     loadLeadsByCampaign: async () => { calls.push("leads"); } };
   const run = new Function(...Object.keys(env), subCode + restoreCode + "\nreturn { showAnalyticsSub, loadAnalyticsSub, openAnalyticsData, restoreTab, get sub() { return _anSub; }, set sub(v) { _anSub = v; } };");
   const api = run(...Object.values(env));
-  // Default sub-tab is OKRs, KPIs, and Metrics.
+  // Default sub-tab is Goals.
   assert.equal(api.sub, "okrs");
   api.showAnalyticsSub("okrs");
   assert.ok(panel.classList.contains("sub-okrs"));
@@ -454,7 +451,7 @@ test("last updated: every report carries the MT time its data was read, shown on
   assert.match(r.updated.label, /^Last updated Nov 24, 2026, 5:59 PM MT$/);
   // admin.html range line (rendered by the tree client) carries data-mx-updated.
   const html = require("fs").readFileSync(path.join(__dirname, "..", "admin.html"), "utf8");
-  const client = require("fs").readFileSync(path.join(__dirname, "..", "admin-okr-tree.js"), "utf8");
-  assert.match(client, /class="range-line" data-mx-updated/);
-  assert.match(html, /id="okrTreeMount"/);
+  const client = require("fs").readFileSync(path.join(__dirname, "..", "admin-okr-exec.js"), "utf8");
+  assert.match(client, /data-mx-updated/);
+  assert.match(html, /id="goalsMount"/);
 });

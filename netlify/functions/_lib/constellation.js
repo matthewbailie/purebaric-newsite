@@ -20,6 +20,7 @@ const { isStoredInternalLead } = require("./internal-lead");
 const { isPlaceholderEmail } = require("./placeholder-email");
 const { subscriptionAmount } = require("./stripe-billing");
 const S = require("./static-metrics");
+const P = require("./pace");
 const { platformOf } = require("./campaign-platform");
 
 const DAY_MS = 86400000;
@@ -219,22 +220,7 @@ const dayOf = (iso) => mtDayOfMs(Date.parse(iso));
 // ───────── Status calls ─────────
 // Stock with a deadline: on track at/above target, or when the remaining MT days can still close the gap
 // at no more than `perWeek` new paid starts a week (and, for rentals, there is a free machine for each).
-function deadlineStatus({ current, target, deadline, day, perWeek = 1, freeMachines = Infinity }) {
-  if (target == null || !deadline) return null;
-  if (current >= target) return "on_track";
-  if (day > deadline) return "behind";
-  const remainingDays = daysBetween(day, deadline) + 1;
-  const reachable = Math.ceil(remainingDays / 7) * perWeek;
-  const gap = target - current;
-  return gap <= reachable && gap <= freeMachines ? "on_track" : "behind";
-}
-// Flow with a per-period target: expected-to-date = target × elapsed ÷ days.
-function flowStatus({ actual, targetForPeriod, elapsed, days }) {
-  if (targetForPeriod == null || !days) return null;
-  const expected = targetForPeriod * (elapsed / days);
-  return actual >= expected ? "on_track" : "behind";
-}
-const STATUS_LABEL = { on_track: "On track", behind: "Behind", too_thin: "Too thin to call", not_connected: "Not connected", no_data: "No data", provisional: "Provisional" };
+const STATUS_LABEL = { on_track: "On track", at_risk: "At risk", off_track: "Off track", not_tracked: "Not tracked yet", behind: "Behind", too_thin: "Too thin to call", not_connected: "Not connected", no_data: "No data", provisional: "Provisional" };
 
 // "Nov 25, 2026, 10:52 AM MT": when the numbers were read, shown on every panel so nobody takes them for live.
 const MT_STAMP = new Intl.DateTimeFormat("en-US", { timeZone: "America/Denver", month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" });
@@ -267,7 +253,7 @@ function manualSpend(campaigns, platform, from, to) {
   return { amount: money(amount), days, live: false, lastUpdatedAt: S.latest(times) };
 }
 // A live cost is present when the API returned campaign rows (the sum may be $0) or a
-// positive bare total. An empty object, a missing value or a bare 0 is not live data.
+// positive bare total. An empty object, a missing value or a bare 0 is not a cost row.
 function liveCost(value) {
   if (value == null) return { present: false };
   if (typeof value === "object") {
@@ -279,24 +265,38 @@ function liveCost(value) {
   if (!Number.isFinite(n) || n === 0) return { present: false };
   return { present: true, amount: money(n) };
 }
-function unknownSpend() { return { amount: null, live: false, days: 0, unknown: true, lastUpdatedAt: null }; }
-function googleSpend(ga, campaigns, from, to) {
+function unknownSpend(reason) { return { amount: null, live: false, days: 0, unknown: true, lastUpdatedAt: null, reason: reason || "error" }; }
+function liveSpend(amount, zero) { return { amount, live: true, days: 0, unknown: false, lastUpdatedAt: null, zero: !!zero }; }
+const yesterdayOf = (day) => addDays(day, -1);
+// Spend rules (Goals spec R9; DECISIONS 2026-12-02, reverses the 2026-11-27 "empty is never $0" rule for Meta):
+// GOOGLE (GA4 advertiserAdCost): rows → their sum. An empty result is a real $0 only when the Ads link is
+//   confirmed (metrics-config.json googleAdsLink.confirmed) AND the last day read is yesterday MT or earlier;
+//   otherwise "No data yet" (reason "link" or "today"). Errors are "No data yet" (reason "error").
+// META (Marketing API Insights): a successful read is its total, and a successful read with no ad rows is a
+//   real $0. Errors, timeouts, token problems and "not connected" are "No data yet".
+function googleSpend(ga, campaigns, from, to, opts = {}) {
   if (ga == null) return { ...manualSpend(campaigns, "Google Ads", from, to), unknown: false };
-  if (!ga.ok || (ga.adsCostTo && ga.adsCostTo < from)) return unknownSpend();
+  if (!ga.ok) return unknownSpend("error");
+  if (ga.adsCostTo && ga.adsCostTo < from) return unknownSpend("today");
   const cost = liveCost(ga.adsCost);
-  return cost.present ? { amount: cost.amount, live: true, days: 0, unknown: false, lastUpdatedAt: null } : unknownSpend();
+  if (cost.present) return liveSpend(cost.amount, cost.amount === 0);
+  if (ga.adsCost == null || typeof ga.adsCost !== "object") return unknownSpend(opts.linkConfirmed ? "error" : "link");
+  if (!opts.linkConfirmed) return unknownSpend("link");
+  const today = opts.today || to;
+  if (!ga.adsCostTo || ga.adsCostTo > yesterdayOf(today)) return unknownSpend("today");
+  return liveSpend(0, true);
 }
 function metaSpend(meta, campaigns, from, to) {
   if (meta == null) return { ...manualSpend(campaigns, "Meta", from, to), unknown: false };
-  if (!meta.ok) return unknownSpend();
+  if (!meta.ok) return unknownSpend(meta.configured === false ? "not_connected" : "error");
   const cost = liveCost(meta.byCampaign != null ? meta.byCampaign : meta.total);
-  return cost.present ? { amount: cost.amount, live: true, days: 0, unknown: false, lastUpdatedAt: null } : unknownSpend();
+  if (cost.present) return liveSpend(cost.amount, cost.amount === 0);
+  return liveSpend(0, true); // a successful read with no ad rows is a real $0
 }
-// Live empty, missing or errored reads are unknown ("No data yet"), never a live $0 and never a
-// new hand-entered fallback. When no live source is attempted (ga/meta null), existing hand-entered
-// spend is unchanged.
-function periodSpend({ ga, meta, campaigns, from, to }) {
-  const google = googleSpend(ga, campaigns, from, to);
+// The total shows only when both sources have a number or a real $0; any unknown makes it unknown.
+// When no live source is attempted (ga/meta null), existing hand-entered spend is unchanged.
+function periodSpend({ ga, meta, campaigns, from, to, linkConfirmed = false, today = null }) {
+  const google = googleSpend(ga, campaigns, from, to, { linkConfirmed, today: today || to });
   const fb = metaSpend(meta, campaigns, from, to);
   const hand = (p) => !p.live && !p.unknown;
   return { google, meta: fb, total: google.unknown || fb.unknown ? null : money((google.amount || 0) + (fb.amount || 0)),
@@ -307,7 +307,7 @@ function spendLine(spend, ga, meta) {
   const part = (name, p, liveFrom) => p.unknown ? `${name} (no data yet)`
     : `${name} ${usd(p.amount)} ${p.live ? `(live from ${liveFrom})` : (p.days ? `(entered by hand for ${p.days === 1 ? "1 day" : p.days + " days"})` : "(no spend entered yet)")}`;
   const why = [];
-  if (!spend.google.live) why.push(ga && ga.ok ? "Google Ads cost isn't available in GA4." : "Google Ads cost needs Google Analytics.");
+  if (!spend.google.live) why.push(spend.google.reason === "link" ? "Google Ads link not confirmed yet." : spend.google.reason === "today" ? "Google Ads cost isn't in yet for today." : ga && ga.ok ? "Google Ads cost isn't available in GA4." : "Google Ads cost needs Google Analytics.");
   if (!spend.meta.live) why.push(meta && meta.configured ? "Meta could not be read." : "Meta isn't connected.");
   const parts = `${part("Google", spend.google, "Google Ads")} + ${part("Meta", spend.meta, "Meta")}.`;
   return `${spend.total == null ? parts : `Spend ${usd(spend.total)}: ${parts}`}${why.length ? " " + why.join(" ") : ""}`;
@@ -348,6 +348,8 @@ function loadConfig(raw) {
 // input: { period, date (MT day inside the period, default today), nowMs, subs (Stripe subscriptions,
 //          status=all), stripe: { configured, error }, bookings, waitlist, customers, contacts, machines,
 //          rentals, config }
+// Completed MT days in the period before today (Monday = 0 for a week); the whole period once it has ended.
+function completedDays(b) { return b.complete ? b.days : Math.max(0, (b.elapsed || 0) - 1); }
 function buildReport(input) {
   const cfg = input.config;
   const M = cfg.metrics;
@@ -375,6 +377,7 @@ function buildReport(input) {
   const startsInPeriod = b.future ? 0 : newPaidStarts(subs, b.start, b.complete ? b.end : asOfDay, cfg);
   const winFrom = M.newPaidStarts.windowStart, winTo = M.newPaidStarts.deadline;
   const startsInWindow = newPaidStarts(subs, winFrom, asOfDay < winTo ? asOfDay : winTo, cfg);
+  const winOpen = stripeSnapshot(subs, mtMidnightMs(winFrom), cfg);
 
   // Portal leads
   const records = leadRecords(input);
@@ -432,13 +435,14 @@ function buildReport(input) {
   row({ id: "paying_rentals", section: "okr", label: "Paying rentals on rent (North Star)", source: "Stripe",
     value: stripeVal(end.count), display: stripeOk ? `${end.count} of ${machines} machines` : null,
     target: pr.target, stretch: pr.stretch, progress: stripeOk ? { current: end.count, target: pr.target, stretch: pr.stretch, targetLabel: "committed" } : null,
-    status: stripeOk ? deadlineStatus({ current: end.count, target: pr.target, deadline: pr.deadline, day: asOfDay, perWeek: cfg.maxNewPaidStartsPerWeek, freeMachines: machines - end.count }) : "no_data",
+    status: stripeOk ? P.ROW_STATUS[P.deadlineStatus({ actual: end.count, target: pr.target, startVal: winOpen.count, startDay: winFrom, deadlineDay: pr.deadline,
+      today: asOfDay, maxPerWeek: cfg.maxNewPaidStartsPerWeek || 1, free: machines - end.count }).status] : "no_data",
     note: stripeMissing || `Committed ${pr.target} by ${pr.deadline}; stretch ${pr.stretch}.` });
   row({ id: "mrr", section: "okr", label: "MRR (guardrail: hold or grow)", source: "Stripe",
     value: stripeVal(end.mrr), display: stripeOk ? usd(end.mrr) : null,
     target: stripeOk ? open.mrr : null, stretch: M.mrr.stretchMarkers ? M.mrr.stretchMarkers[0] : null,
     progress: stripeOk ? { current: end.mrr, target: open.mrr, stretch: (M.mrr.stretchMarkers || [])[0] || null, markers: M.mrr.stretchMarkers || [], targetLabel: "opening MRR", money: true } : null,
-    status: stripeOk ? (end.mrr >= open.mrr ? "on_track" : "behind") : "no_data",
+    status: stripeOk ? P.ROW_STATUS[P.mrrStatus({ now: end.mrr, start: open.mrr, avgRate: end.count ? end.mrr / end.count : 0 })] : "no_data",
     note: stripeMissing || `Opening MRR this period ${usd(open.mrr)}. ${(M.mrr.stretchMarkers || []).map(usd).join(" / ")} are stretch markers only, not the status call.` });
   row({ id: "january_term_ends", section: "okr", label: "January term ends kept", source: "Stripe rates + portal term ends", provisional: prov("januaryTermEnds"),
     value: stripeVal(janMrr), display: stripeOk ? `${usd(janMrr)} at risk · ${janEnds.length} rental${janEnds.length === 1 ? "" : "s"}` : null,
@@ -447,7 +451,8 @@ function buildReport(input) {
   row({ id: "new_paid_starts_window", section: "okr", label: `New paid starts (${nps.windowStart} to ${nps.deadline})`, source: "Stripe",
     value: stripeVal(startsInWindow), display: stripeOk ? String(startsInWindow) : null, target: nps.target, stretch: nps.stretch,
     progress: stripeOk ? { current: startsInWindow, target: nps.target, stretch: nps.stretch, targetLabel: "committed" } : null,
-    status: stripeOk ? deadlineStatus({ current: startsInWindow, target: nps.target, deadline: nps.deadline, day: asOfDay, perWeek: cfg.maxNewPaidStartsPerWeek }) : "no_data",
+    status: stripeOk ? P.ROW_STATUS[P.deadlineStatus({ actual: startsInWindow, target: nps.target, startVal: 0, startDay: nps.windowStart, deadlineDay: nps.deadline,
+      today: asOfDay, maxPerWeek: cfg.maxNewPaidStartsPerWeek || 1 }).status] : "no_data",
     note: stripeMissing || "Window start is an assumption; confirm at the Nov 26 lock." });
   const rl = M.realLeads;
   const leadTargetForPeriod = rl.targetPerWeek != null ? rl.targetPerWeek * (b.days / 7) : null;
@@ -455,7 +460,8 @@ function buildReport(input) {
     value: realLeads, display: `${realLeads} total · ${realLeads - outOfArea} serviceable`,
     target: leadTargetForPeriod != null ? Math.round(leadTargetForPeriod * 10) / 10 : null,
     progress: leadTargetForPeriod != null ? { current: realLeads, target: Math.round(leadTargetForPeriod * 10) / 10, targetLabel: prov("realLeads") || !rl.targetInForce ? "proposed target" : "target" } : null,
-    status: prov("realLeads") || !rl.targetInForce ? "provisional" : flowStatus({ actual: realLeads, targetForPeriod: leadTargetForPeriod, elapsed: b.elapsed, days: b.days }),
+    status: prov("realLeads") || !rl.targetInForce ? "provisional" : P.ROW_STATUS[P.weeklyLeadsStatus({ actual: realLeads, targetPerWeek: rl.targetPerWeek, periodDays: b.days,
+      daysCompleted: completedDays(b), maxPerDay: ((cfg.executive || {}).leadsPerDayMax) || 1 }).status],
     note: rl.note || "" });
   row({ id: "lead_to_rental", section: "okr", label: `Lead → rental (${cfg.leadToRentalDays || 30}-day cohort)`, source: "Stripe + portal",
     value: null, display: `${converted} of ${cohort.length} real leads`,
@@ -469,7 +475,8 @@ function buildReport(input) {
   // Spend: Google Ads cost (live through GA4) + Meta (live through the Marketing API). A missing, empty or
   // errored live read is unknown ("No data yet"), never $0 and not a new hand-entered fallback. When no live
   // source is attempted, existing hand-entered days still apply and make the row static.
-  const spend = periodSpend({ ga, meta: input.meta, campaigns: input.campaigns, from: b.start, to: b.complete ? b.end : asOfDay });
+  const spend = periodSpend({ ga, meta: input.meta, campaigns: input.campaigns, from: b.start, to: b.complete ? b.end : asOfDay,
+    linkConfirmed: !!(cfg.googleAdsLink && cfg.googleAdsLink.confirmed === true), today });
   const spendNote = spendLine(spend, ga, input.meta);
   const spendStatic = { static: spend.static, lastUpdated: spend.static ? S.stamp(spend.lastUpdatedAt) : null };
   const perLead = (n, noun) => `${n === 1 ? "1 " + noun : n + " " + noun + "s"}`;
@@ -582,6 +589,6 @@ module.exports = {
   mtDayOfMs, mtMidnightMs, addDays, periodBounds, asOfMs,
   monthlyRate, payingAt, stripeSnapshot, newPaidStarts,
   personKey, leadRecords, dedupeLeads, weeklyRealLeadCount, isPartialBooking, isInternal, hasTag, firstPaidStartByEmail, reachedRental,
-  deadlineStatus, flowStatus, loadConfig, buildReport, formatMt, lastUpdated,
-  manualSpend, liveCost, periodSpend, spendLine, reportRange,
+  loadConfig, buildReport, formatMt, lastUpdated,
+  manualSpend, liveCost, googleSpend, metaSpend, periodSpend, spendLine, reportRange, completedDays,
 };

@@ -10,8 +10,10 @@ const TZ = "America/Denver";
 // (14 days before the 2026-11-28 deploy day) start due, on their arrival day; older ones start with no date, so
 // the Home count and the nav badge don't jump with old, mostly handled messages (T17d). A stored value, even null, is never changed.
 const LEGACY_FOLLOW_UP_CUTOFF = "2026-11-14";
-const CHANNELS = ["messenger", "email", "text", "call", "marketplace", "other"];
-const NAME_ONLY_CHANNELS = ["marketplace", "messenger", "call"];
+// ksl, dm (Instagram or Facebook message) and gbp (Google Business Profile): Goals spec R27. Existing "other"
+// leads are never moved (T27b). KSL and dm leads may be name-only like Marketplace.
+const CHANNELS = ["messenger", "email", "text", "call", "marketplace", "ksl", "dm", "gbp", "other"];
+const NAME_ONLY_CHANNELS = ["marketplace", "messenger", "call", "ksl", "dm"];
 const TYPES = ["home", "business"];
 const PAID = ["paid", "organic", "unknown"];
 const SERVICEABLE = ["yes", "no", "not_set"];

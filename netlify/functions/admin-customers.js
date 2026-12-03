@@ -5,13 +5,17 @@ const {
   store,
   STORES,
 } = require("./_lib/storage");
-const { requireAuth, parseBody, parsePathSegments, json } = require("./_lib/admin");
-const { listManualCustomers } = require("./_lib/storage");
+const { requireAuth, parseBody, parsePathSegments, json, adminEmail } = require("./_lib/admin");
+const { listManualCustomers, listPromoSuppressions, listContactMessages } = require("./_lib/storage");
+const capture = require("./_lib/goals-capture");
 const { emailOnAnotherCustomer } = require("./_lib/customers");
 
 async function findEmailOnAnotherCustomer(data, selfId) {
   return emailOnAnotherCustomer(await listManualCustomers(), data, selfId);
 }
+
+// Peek at the body without changing the existing PATCH path.
+function body0(event) { try { return parseBody(event) || {}; } catch { return {}; } }
 
 exports.handler = async (event, context) => {
   const authErr = await requireAuth(event, context);
@@ -34,7 +38,13 @@ exports.handler = async (event, context) => {
             (c.phone || "").includes(needle)
         );
       }
-      return json(200, { customers: filtered });
+      // Goals R29 / T29b: flag do-not-contact so Past renters shows no win-back buttons (the PATCH refuses them too).
+      let flagged = filtered;
+      try {
+        const [suppressed, contacts] = await Promise.all([listPromoSuppressions(), listContactMessages()]);
+        flagged = filtered.map((c) => (capture.customerDoNotContact(c, { suppressed, contacts }) ? { ...c, doNotContact: true } : c));
+      } catch (err) { console.error("admin-customers do-not-contact read", err && err.message); }
+      return json(200, { customers: flagged });
     }
 
     if (method === "POST" && !id) {
@@ -58,6 +68,22 @@ exports.handler = async (event, context) => {
         tags: Array.isArray(body.tags) ? body.tags : (body.tags ? String(body.tags).split(",").map(s => s.trim()).filter(Boolean) : []),
       });
       return json(201, { customer });
+    }
+
+    if (method === "PATCH" && id && body0(event).winBack) {
+      // Goals R29: Invited back / They replied (one tap, timestamped; undo clears it). Never writes to Leads (T29c).
+      const body = parseBody(event);
+      const wb = body.winBack || {};
+      const existing = (await listManualCustomers()).find((c) => c.id === id);
+      if (!existing) return json(404, { error: "not_found" });
+      const [suppressed, contacts] = await Promise.all([listPromoSuppressions().catch(() => []), listContactMessages().catch(() => [])]);
+      const doNotContact = capture.customerDoNotContact(existing, { suppressed, contacts });
+      const by = (await adminEmail(event, context).catch(() => null)) || "Owner";
+      const r = capture.applyWinBack(existing, wb.step, { by, doNotContact, undo: !!wb.undo });
+      if (r.error === "do_not_contact") return json(409, { error: "do_not_contact" });
+      if (r.error) return json(400, { error: "win_back_step" });
+      const updated = await updateManualCustomer(id, { winBack: r.customer.winBack, audit: r.customer.audit });
+      return json(200, { customer: updated });
     }
 
     if (method === "PATCH" && id) {

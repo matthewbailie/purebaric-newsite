@@ -19,7 +19,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,500;0,9..144,600&family=Manrope:wght@400;500;600;700&family=Inter:wght@400;500;600&family=Outfit:wght@500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="styles.css">
 <link rel="stylesheet" href="/admin-leads.css">
-<link rel="stylesheet" href="/admin-okr-tree.css">
+<link rel="stylesheet" href="/admin-okr-exec.css">
 <script>
   // Defensive cleanup: remove any malformed Netlify Identity / GoTrue tokens left in
   // localStorage from previous sessions. Without this, gotrue-js throws a noisy
@@ -75,7 +75,9 @@ if (location.hostname === 'localhost' || location.hostname === '127.0.0.1') { tr
 <script type="text/javascript" src="/rental-dates.js"></script>
 <script src="/admin-utils.js"></script>
 <script src="/admin-leads.js"></script>
-<script src="/admin-okr-tree.js"></script>
+<script src="/admin-okr-exec-strings.js"></script>
+<script src="/admin-okr-exec.js"></script>
+<script src="/admin-goals-capture.js"></script>
 <script src="/dashboard-metrics.js"></script>
 <script src="/dashboard-charts.js"></script>
 <script src="/pricing-defaults.js"></script>
@@ -682,6 +684,7 @@ if (location.hostname === 'localhost' || location.hostname === '127.0.0.1') { tr
           <button class="btn btn-primary btn-sm" onclick="openNewRental()">+ New rental</button>
         </div>
       </div>
+      <div id="goalsRenewals"></div>
       <div class="pin-bar">
       <div class="seg" id="rentalFilter" role="group" aria-label="Show rentals">
         <button type="button" data-f="active" onclick="setRentalFilter('active')">Active <span class="seg-n" id="rfActive"></span></button>
@@ -930,6 +933,7 @@ The Purebaric team</textarea></div>
           <button class="btn btn-primary btn-sm" onclick="openAddCustomer()">+ Add customer</button>
         </div>
       </div>
+      <div id="goalsPast"></div>
       <div class="pin-bar">
       <div class="seg" id="customerFilter" role="group" aria-label="Show customers">
         <button type="button" data-f="active" onclick="setCustomerFilter('active')">Active <span class="seg-n" id="cfActive"></span></button>
@@ -1064,17 +1068,13 @@ The Purebaric team</textarea></div>
       <div class="an-subnav">
         <div class="panel-actions"><h2>Site OKRs &amp; Analytics</h2></div>
         <div class="seg" id="anSubTabs" role="tablist" aria-label="Site OKRs and Analytics sections">
-          <button type="button" role="tab" data-sub="okrs" onclick="showAnalyticsSub('okrs')">OKRs, KPIs, and Metrics</button>
+          <button type="button" role="tab" data-sub="okrs" onclick="showAnalyticsSub('okrs')">Goals</button>
           <button type="button" role="tab" data-sub="data" onclick="showAnalyticsSub('data')">Analytics &amp; Data</button>
           <button type="button" role="tab" data-sub="leads" onclick="showAnalyticsSub('leads')">Leads by Campaign</button>
         </div>
       </div>
       <div class="an-okrs">
-      <div class="panel-actions">
-        <h3 style="margin:0;">OKRs, KPIs, and Metrics</h3>
-        <button class="btn btn-ghost btn-sm" onclick="setMetricsPeriod(_mxPeriod)">Refresh</button>
-      </div>
-      <div id="okrTreeMount"></div>
+      <div id="goalsMount"></div>
       </div>
       <div class="an-leads">
       <div class="panel-actions">
@@ -1984,7 +1984,7 @@ The Purebaric team</textarea></div>
 
   // ─── Website visits (Google Analytics sessions by day; see netlify/functions/admin-ga-traffic.js) ───
   // ───────── Site OKRs & Analytics: sub-tabs ─────────
-  // "okrs" = OKRs, KPIs, and Metrics (address #okrs; the old #metrics still lands here); "data" = Analytics & Data
+  // "okrs" = Goals (address #okrs; the old #metrics still lands here); "data" = Analytics & Data
   // (address #analytics, the old Site analytics link). Each sub-tab loads its data the first time it is shown.
   let _anSub = 'okrs';
   const _anSubLoaded = new Set();
@@ -2135,53 +2135,62 @@ The Purebaric team</textarea></div>
     catch (err) { toast(err.message, true); }
   }
 
-  // ───────── OKRs, KPIs, and Metrics (read-only; aggregates only, nothing is stored in the browser) ─────────
+  // ───────── Goals (read-only; aggregates only, nothing is stored in the browser). Renders data.executive. ─────────
   let _mxPeriod = 'week';
-  let _okrTree = null;
-  let _okrDrill = null;
-  function okrMount() { return document.getElementById('okrTreeMount'); }
+  let _goals = null;
+  let _goalsView = null;
+  const _goalsFirstHash = location.hash || ''; // a deep link (#okrs/keep/i11) survives the tab switch that rewrites the hash
+  const _goalsOpenRows = new Set();
+  const GOALS_TAB = { 'Rentals': 'rentals', 'Home': 'home', 'Leads': 'contacts', 'Waitlist': 'waitlist', 'Customers': 'customers', 'Rental requests': 'bookings', 'Analytics & Data': 'analytics-data', 'Leads by Campaign': 'analytics-leads' };
+  function goalsMount() { return document.getElementById('goalsMount'); }
   function setMetricsPeriod(p) {
     _mxPeriod = p;
     withPanelLoading(['analytics'], loadMetrics).catch(err => toast(err.message, true));
   }
-  function openOkrTab(tab) {
-    if (tab === 'analytics-data') return showAnalyticsSub('data');
-    if (tab === 'analytics-leads') return showAnalyticsSub('leads');
-    const btn = document.querySelector('.tab-btn[data-tab="' + tab + '"]');
+  function openOkrTab(tab, id) {
+    const t = GOALS_TAB[tab] || tab;
+    if (t === 'analytics-data') return showAnalyticsSub('data');
+    if (t === 'analytics-leads') return showAnalyticsSub('leads');
+    // T19a: Open in Leads from I5 already filters to follow-ups due, same as the Home 'Leads to follow up' card.
+    if (t === 'contacts' && id === 'I5' && typeof _leadsUi === 'object') { _leadsUi.view = 'active'; _leadsUi.due = true; }
+    const btn = document.querySelector('.tab-btn[data-tab="' + t + '"]');
     if (btn) btn.click();
   }
-  function setOkrDrill(id) {
-    _okrDrill = id || null;
-    try { history.replaceState(null, '', _okrDrill ? '#okrs/' + _okrDrill : '#okrs'); } catch (e) { /* not critical */ }
-    if (_okrTree && window.PurebaricOkrTree) {
-      PurebaricOkrTree.render(okrMount(), okrRenderOpts(_okrTree));
-    }
+  function setGoalsView(view) {
+    const next = view || { drill: null, item: null };
+    const prev = _goalsView || { drill: null, item: null };
+    // T19b: remember the overview scroll, and restore it on ‹ All goals. Do not scrollIntoView the mount (that jumped to the top of the panel and covered the place the user left).
+    if (window.PurebaricGoals && !prev.drill && next.drill) PurebaricGoals.saveOverviewScroll();
+    _goalsView = next;
+    try { history.replaceState(null, '', window.PurebaricGoals.hashFor(_goalsView)); } catch (e) { /* not critical */ }
+    renderGoals();
+    if (window.PurebaricGoals && prev.drill && !next.drill) PurebaricGoals.restoreOverviewScroll();
   }
-  function okrRenderOpts(tree, extra) {
-    const hash = (location.hash || '');
-    if (_okrDrill == null) _okrDrill = window.PurebaricOkrTree ? PurebaricOkrTree.parseHash(hash) : null;
-    return Object.assign({
-      tree,
-      period: _mxPeriod,
-      drill: _okrDrill,
-      hash,
-      onPeriod: setMetricsPeriod,
-      onRetry: () => setMetricsPeriod(_mxPeriod),
-      onDrill: (id) => setOkrDrill(id),
-      onOpen: openOkrTab,
-    }, extra || {});
+  function renderGoals(extra) {
+    const mount = goalsMount();
+    if (!mount || !window.PurebaricGoals) return;
+    if (_goalsView == null) {
+      _goalsView = window.PurebaricGoals.parseHash(_goalsFirstHash.indexOf('#okrs/') === 0 ? _goalsFirstHash : (location.hash || ''));
+      if (_goalsView.drill) try { history.replaceState(null, '', window.PurebaricGoals.hashFor(_goalsView)); } catch (e) { /* not critical */ }
+    }
+    const panel = document.querySelector('[data-panel="analytics"]');
+    if (panel) panel.classList.toggle('goals-drill', !!(_goalsView && _goalsView.drill));
+    window.PurebaricGoals.render(mount, Object.assign({
+      data: _goals, period: _mxPeriod, view: _goalsView, openRows: _goalsOpenRows,
+      onPeriod: setMetricsPeriod, onRetry: () => setMetricsPeriod(_mxPeriod), onNav: (view) => setGoalsView(view), onOpen: openOkrTab,
+    }, extra || {}));
   }
   async function loadMetrics() {
-    const mount = okrMount();
-    if (window.PurebaricOkrTree && mount) PurebaricOkrTree.render(mount, okrRenderOpts(_okrTree, { state: 'loading' }));
+    renderGoals({ state: 'loading', data: null });
     try {
       const data = await api('/api/admin/metrics?period=' + encodeURIComponent(_mxPeriod));
-      _okrTree = data.tree || null;
-      if (!_okrTree) throw new Error('These numbers couldn\'t load.');
-      if (window.PurebaricOkrTree && mount) PurebaricOkrTree.render(mount, okrRenderOpts(_okrTree));
+      _goals = data.executive || null;
+      if (!_goals) throw new Error(window.PurebaricGoalsStrings ? PurebaricGoalsStrings['S-ERR'] : 'Error');
+      renderGoals();
     } catch (err) {
-      if (window.PurebaricOkrTree && mount) PurebaricOkrTree.render(mount, okrRenderOpts(_okrTree, { state: 'error' }));
-      throw err;
+      // The Goals error banner (with Try again) is the whole error state; no second panel error on top of it.
+      _goals = null;
+      renderGoals({ state: 'error' });
     }
   }
 
@@ -3166,6 +3175,15 @@ The Purebaric team</textarea></div>
     const data = await api('/api/admin/rentals');
     _rentals = data.rentals;
     renderRentals();
+    mountGoalsRenewals();
+  }
+  // Goals R28: Renewals coming up (Log check-in) above the Rentals list.
+  function mountGoalsRenewals() {
+    if (!window.PurebaricGoalsCapture) return;
+    PurebaricGoalsCapture.mountRenewals(document.getElementById('goalsRenewals'), {
+      api, rentals: () => _rentals || [], chambers: () => _chambers || [],
+      replaceRental: (r) => { if (!r) return; const i = (_rentals || []).findIndex(x => x.id === r.id); if (i >= 0) _rentals[i] = r; },
+    });
   }
   // Active = running or confirmed and upcoming.
   let _rentalTypeFilter = 'all';
@@ -3668,6 +3686,7 @@ The Purebaric team</textarea></div>
     const data = await api(`/api/admin/customers${qs}`);
     _customers = data.customers;
     renderCustomers();
+    if (window.PurebaricGoalsCapture) PurebaricGoalsCapture.mountPast(document.getElementById('goalsPast'), { api, customers: () => _customers || [] });
   }
   const _customerSearchDebounced = (() => {
     let t = null;

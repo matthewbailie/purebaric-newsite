@@ -336,7 +336,7 @@ test("admin.html: Leads by Campaign keeps the 'Last updated … MT' stamp and st
   const panel = html.slice(html.indexOf('<div class="an-leads">'), html.indexOf('id="lcFoot"'));
   assert.equal((panel.match(/data-lc-updated/g) || []).length, 2);
   const start = html.indexOf("// ───────── Leads by Campaign");
-  const block = html.slice(start, html.indexOf("// ───────── OKRs, KPIs, and Metrics", start));
+  const block = html.slice(start, html.indexOf("// ───────── Goals (read-only", start));
   assert.ok(start > 0 && block.includes("renderLeadsByCampaign"));
   assert.doesNotMatch(block, /localStorage|sessionStorage|document\.cookie/);
   assert.match(block, /\}\. Refresh to update\./);
@@ -351,7 +351,7 @@ test("admin.html (Proof-reader edits): portal tag placeholder, campaign-run opti
   assert.match(html, /c\.name \+ ' \(campaign run\)'/);
   assert.doesNotMatch(html, /\(run window\)/);
   const start = html.indexOf("// ───────── Leads by Campaign");
-  const block = html.slice(start, html.indexOf("// ───────── OKRs, KPIs, and Metrics", start));
+  const block = html.slice(start, html.indexOf("// ───────── Goals (read-only", start));
   const expr = block.match(/const spentLine = (.+);\n/)[1];
   const fn = new Function("c", "spent", "return " + expr);
   const c = (n) => ({ spendSource: "manual", spend: Array.from({ length: n }, () => ({ amount: 10 })) });
@@ -378,7 +378,7 @@ test("admin.html (Rev 2): signed-off columns, platforms, toggle, footnotes, End 
   assert.match(html, />End campaign<\/button>/);
   assert.match(html, /title="\$\{escape\('Matched by: ' \+/);
   const start = html.indexOf("// ───────── Leads by Campaign");
-  const block = html.slice(start, html.indexOf("// ───────── OKRs, KPIs, and Metrics", start));
+  const block = html.slice(start, html.indexOf("// ───────── Goals (read-only", start));
   assert.doesNotMatch(block, /TEST and internal|Unattributed|Before source tracking/);
   assert.doesNotMatch(block, /localStorage|sessionStorage|document\.cookie/);
 });

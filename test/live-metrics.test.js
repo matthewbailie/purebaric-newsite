@@ -418,7 +418,7 @@ test("admin.html: asterisk, footnote, Last updated, MT stamp on Analytics & Data
   for (const gone of ["Log renewal check-in", "Log first reply", "firstContactedAt"]) assert.ok(!html.includes(gone), gone);
   for (const f of fs.readdirSync(FN).filter((x) => x.endsWith(".js"))) assert.ok(!fs.readFileSync(path.join(FN, f), "utf8").includes("firstContactedAt"), f);
   // Nothing new goes into browser storage.
-  const start = html.indexOf("// ───────── OKRs, KPIs, and Metrics");
+  const start = html.indexOf("// ───────── Goals (read-only");
   const metricsJs = html.slice(start, html.indexOf("async function loadTraffic", start));
   assert.ok(start > 0 && metricsJs.length > 0);
   assert.doesNotMatch(metricsJs, /localStorage|sessionStorage|document\.cookie/);

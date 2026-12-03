@@ -52,15 +52,17 @@ test("empty adsCost {} is not live data: No data yet, never $0, no hand-entered 
   // Hand-entered Google $5 must not be used just because the live read was empty
   assert.ok(s.google.amount !== 5);
 
+  // DECISIONS 2026-12-02 (reverses 2026-11-27 for Meta): an OK Meta read with no rows is a real $0 (no ads ran);
+  // hand-entered Meta spend is still never used in its place.
   const emptyMeta = C.periodSpend({ ga: GA({ "Utah Search": 30 }), meta: META(0, {}), campaigns: [G_ROW, M_ROW], from: FROM, to: "2026-11-24" });
-  assert.equal(emptyMeta.meta.unknown, true);
-  assert.equal(emptyMeta.meta.amount, null);
-  assert.equal(emptyMeta.total, null);
+  assert.equal(emptyMeta.meta.unknown, false);
+  assert.equal(emptyMeta.meta.amount, 0);
+  assert.equal(emptyMeta.total, 30);
   assert.ok(emptyMeta.meta.amount !== 9.5);
 
   const both = C.periodSpend({ ga: GA({}), meta: META(0, {}), campaigns: [G_ROW, M_ROW], from: FROM, to: TO });
-  assert.equal(both.google.unknown, true);
-  assert.equal(both.meta.unknown, true);
+  assert.equal(both.google.unknown, true, "empty Google stays No data yet until googleAdsLink is confirmed");
+  assert.equal(both.meta.amount, 0);
   assert.equal(both.total, null);
 
   const r = report({ ga: GA({}), meta: META(0, {}), campaigns: [G_ROW, M_ROW] });
@@ -173,7 +175,7 @@ test("cost per lead and CAC show — when spend is unknown, never $0", () => {
   const sub = { id: "s1", livemode: true, status: "active", start_date: Date.parse("2026-11-12T18:00:00Z") / 1000, customer: { email: "ana@example.com" },
     items: { data: [{ price: { unit_amount: 57900, recurring: { interval: "month" } } }] } };
   const base = { period: "month", nowMs: NOW, subs: [sub], stripe: { configured: true }, machines: [], rentals: [], bookings: [lead], waitlist: [], customers: [], contacts: [], config: cfg() };
-  for (const [ga, meta] of [[GA({}), META(12, { "H-13 home": 12 })], [GA({ "Utah Search": 20 }), META(0, {})], [{ ok: false, reason: "quota" }, { ok: false, configured: true }]]) {
+  for (const [ga, meta] of [[GA({}), META(12, { "H-13 home": 12 })], [GA({ "Utah Search": 20 }), { ok: false, configured: true, reason: "x" }], [{ ok: false, reason: "quota" }, { ok: false, configured: true }]]) {
     const by = Object.fromEntries(C.buildReport({ ...base, ga, meta, campaigns: [G_ROW, M_ROW] }).rows.map((x) => [x.id, x]));
     assert.equal(by.cpl.value, null);
     assert.equal(by.cpl.display, "—");
