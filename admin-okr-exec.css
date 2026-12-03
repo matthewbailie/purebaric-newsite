@@ -109,10 +109,17 @@ color:var(--gx-ink);font-size:15px;line-height:1.45;overflow-x:clip;min-width:0}
 .gx .pill{text-transform:none;letter-spacing:normal;line-height:1.3}
 .gx .seg{margin:0;flex-wrap:nowrap}
 .gx .seg button{padding-top:0;padding-bottom:0}
-/* Rows: the target drops under the value when a card is narrow, instead of running over the name. */
+/* Rows: 10px gap like the approved mockup. On a phone the name keeps 45% so a long
+   value wraps instead of running over it. In the 1280 three-column layout the name
+   keeps a 7rem minimum so "No data yet" shrinks the value column and the target
+   drops under it, instead of clipping the card edge. */
 .gx .row,.gx summary{grid-template-columns:24px minmax(45%,1fr) auto}
-.gx .vt{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:baseline;column-gap:6px;white-space:nowrap}
+.gx .vt{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:baseline;column-gap:6px;width:100%;min-width:0;box-sizing:border-box;white-space:normal}
+.gx .vt .v,.gx .vt .t{white-space:nowrap}
 .gx .vt .t{margin-left:0}
+@media(min-width:901px){
+ .gx .row,.gx summary{grid-template-columns:24px minmax(7rem,1fr) minmax(min-content,max-content)}
+}
 /* Phones: the Site OKRs & Analytics sub-tabs sit in one row, as in the approved screens; the panel heading is for screen readers. */
 @media(max-width:900px){
  .tab-panel[data-panel="analytics"] .an-subnav .panel-actions{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);margin:0}
