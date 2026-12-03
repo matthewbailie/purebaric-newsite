@@ -135,6 +135,15 @@ test("T3l: the realistic max comes from the executive config block, not code", (
   assert.ok(c.executive && c.executive.leadsPerDayMax === 1, "metrics-config.json needs executive.leadsPerDayMax = 1");
   assert.equal(KR5(1, 6, 2), "risk");
 });
+test("X-publishedRates: each default row stores a pricing key (for example months.3 or business), never a position", () => {
+  const rows = cfg().executive.publishedRates;
+  assert.ok(Array.isArray(rows) && rows.length, "metrics-config executive.publishedRates is required");
+  for (const r of rows) {
+    assert.equal(typeof r.key, "string", "each row needs a pricing key");
+    assert.ok(/^(months|business)(\.[0-9]+)?$/.test(r.key), r.key);
+    assert.ok(!("source" in r) && !("length" in r), "lookup is by key, not source/length");
+  }
+});
 test("T4b/T2a: KR1 expected by today on Dec 2 from 5 at Nov 24 is 5.27, At risk with 3 free chambers", () => {
   const r = X().deadlineStatus({ actual: 5, target: 6, startVal: 5, startDay: "2026-11-24", deadlineDay: "2026-12-24", today: "2026-12-02", maxPerWeek: 1, free: 3 });
   assert.equal(Math.round(r.expected * 100) / 100, 5.27);
@@ -406,6 +415,39 @@ test("T25b/X: a missing or non-positive rate is skipped, never shown as $0; rows
   assert.ok(!JSON.stringify(rows).includes("$0"));
   const { ex: empty } = build({}, { pricing: { months: {}, business: {} } });
   assert.equal(empty.drills.keep.rates, S("S-RATES-ERR"));
+});
+test("T25c: a correct pricing key pairs with the price at that key, not the row's position, name or term", () => {
+  const pricing = { months: { 12: 529, 4: 579, 3: 659 }, business: { 3: 929, 12: 783 } };
+  const config = cfg();
+  // Name and term say 12-month Home, but the key is months.4 — the 4-month price must win.
+  config.executive.publishedRates = [
+    { "plan name": "Home · 12 months", key: "months.4", term: "a month" },
+    { "plan name": "Business", key: "business.3", term: "a month" },
+  ];
+  const { ex } = build({ config }, { pricing });
+  const rows = ex.drills.keep.rates;
+  assert.equal(rows.length, 2);
+  assert.equal(rows[0].row, "Home · 12 months · $579 a month");
+  assert.equal(rows[1].row, "Business · $929 a month");
+  assert.notEqual(rows[0].text, "$529 a month");
+});
+test("T25c/X: an unknown, empty, or non-positive key is skipped, never shown as $0", () => {
+  const pricing = { months: { 12: 529, 4: 0 }, business: { 3: 929 } };
+  const config = cfg();
+  config.executive.publishedRates = [
+    { "plan name": "Home · 12 months", key: "months.12", term: "a month" },
+    { "plan name": "Missing length", key: "months.99", term: "a month" },
+    { "plan name": "Zero price", key: "months.4", term: "a month" },
+    { "plan name": "Unknown map", key: "retail.12", term: "a month" },
+    { "plan name": "Object not a price", key: "business", term: "a month" },
+    { "plan name": "No key", term: "a month" },
+    { "plan name": "Empty key", key: "", term: "a month" },
+  ];
+  const { ex } = build({ config }, { pricing });
+  const rows = ex.drills.keep.rates;
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].row, "Home · 12 months · $529 a month");
+  assert.ok(!JSON.stringify(rows).includes("$0"));
 });
 test("T23a: payload holds no name, email, phone or Stripe id", () => {
   const { ex } = build();

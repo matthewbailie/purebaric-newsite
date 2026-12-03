@@ -483,18 +483,26 @@ function buildExecutive({ report, input = {}, pricing = null, nowMs = Date.now()
   });
 
   // Drill extras (R19, R25, S2)
-  // R25: plan name, price and term come from the pricing payload (same source as /api/pricing) plus
-  // executive.publishedRates (which lengths to show). A missing or non-positive price is skipped, never $0.
+  // R25: each publishedRates row stores a pricing key (e.g. months.3 or business). The price is
+  // looked up by that key on the /api/pricing payload. Never match on position, name or term.
+  // A missing key or a value that is not a positive price is skipped, never $0.
+  function priceAt(pricing, key) {
+    if (!pricing || key == null || String(key).trim() === "") return null;
+    let cur = pricing;
+    for (const part of String(key).split(".")) {
+      if (cur == null || typeof cur !== "object") return null;
+      cur = Object.prototype.hasOwnProperty.call(cur, part) ? cur[part] : cur[Number(part)];
+    }
+    return cur;
+  }
   function rateRows(pricing) {
-    const specs = (X.publishedRates || (pricing && pricing.rates) || []);
+    const specs = X.publishedRates || [];
     if (!pricing || !Array.isArray(specs) || !specs.length) return null;
     const out = [];
     for (const r of specs) {
       const name = r["plan name"] || r.planName || r.name;
       const term = r.term;
-      let amount = r.price;
-      if (amount == null && r.source && r.length != null && pricing[r.source]) amount = pricing[r.source][r.length];
-      const n = Number(amount);
+      const n = Number(priceAt(pricing, r.key));
       if (!name || !term || !Number.isFinite(n) || n <= 0) continue;
       const price = usd(n);
       out.push({ label: name, text: `${price} ${term}`, row: fill("S-RATE-ROW", { "plan name": name, price, term }) });

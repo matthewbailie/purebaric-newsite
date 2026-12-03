@@ -52,20 +52,17 @@
     "publishedRates": [
       {
         "plan name": "Home · 12 months",
-        "source": "months",
-        "length": "12",
+        "key": "months.12",
         "term": "a month"
       },
       {
         "plan name": "Home · 4 months",
-        "source": "months",
-        "length": "4",
+        "key": "months.4",
         "term": "a month"
       },
       {
         "plan name": "Business · 3 months",
-        "source": "business",
-        "length": "3",
+        "key": "business.3",
         "term": "a month"
       }
     ]
