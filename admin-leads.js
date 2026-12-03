@@ -8,9 +8,10 @@
   else root.PurebaricLeads = factory();
 })(typeof self !== 'undefined' ? self : this, function () {
   const TZ = 'America/Denver';
-  const CHANNEL_LABEL = { messenger: 'Messenger', email: 'Email', text: 'Text', call: 'Call', marketplace: 'Marketplace', other: 'Other' };
-  const CHANNEL_ORDER = ['messenger', 'email', 'text', 'call', 'marketplace', 'other'];
-  const NAME_ONLY = ['marketplace', 'messenger', 'call'];
+  // KSL, Instagram or Facebook message, Google Business Profile: Goals spec R27 (strings.md S-CH-KSL/DM/GBP).
+  const CHANNEL_LABEL = { messenger: 'Messenger', email: 'Email', text: 'Text', call: 'Call', marketplace: 'Marketplace', ksl: 'KSL', dm: 'Instagram or Facebook message', gbp: 'Google Business Profile', other: 'Other' };
+  const CHANNEL_ORDER = ['messenger', 'email', 'text', 'call', 'marketplace', 'ksl', 'dm', 'gbp', 'other'];
+  const NAME_ONLY = ['marketplace', 'messenger', 'call', 'ksl', 'dm'];
   const TYPE_LABEL = { home: 'Home', business: 'Business', unset: 'Type not set' };
   const PAID_LABEL = { paid: 'Paid', organic: 'Organic', unknown: 'Unknown' };
   const SERVICEABLE_LABEL = { yes: 'Yes', no: 'No', not_set: 'Not set' };

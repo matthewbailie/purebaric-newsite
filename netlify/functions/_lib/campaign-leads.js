@@ -63,6 +63,9 @@ const SOURCE = {
 // Organic / Google search. Tags with no approved name (e.g. waitlist-email) fall to the no-source footnote.
 const OFFSITE_SOURCE = { "hello-email": "hello", "phone-text": "phone", messenger: "messenger", marketplace: "marketplace",
   ksl: "ksl", referral: "referral", outreach: "outreach", gbp: "gbp" };
+// Leads-tab channel (leads.js CHANNELS) on a hand-added lead → SOURCE key. "dm" (Instagram or Facebook message) is
+// Meta Organic like Messenger; "other" has no approved name and stays in the no-source footnote.
+const CHANNEL_SOURCE = { marketplace: "marketplace", messenger: "messenger", dm: "messenger", call: "phone", text: "phone", email: "hello", ksl: "ksl", gbp: "gbp" };
 // Self-reported answers ("How did you first hear about us?") → Platform (row stays "Self-reported: <answer>").
 const SELF_PLATFORM = { "Facebook or Instagram": ["Meta", "Organic"], "Facebook Marketplace": ["Facebook Marketplace"], "Google search": ["Organic / Google search"],
   "Google Maps": ["Organic / Google search"], "Friend or family": ["Referral"], "Gym, studio, clinic or salon": ["Referral"] };
@@ -143,8 +146,11 @@ function setAdsName(rows, id, name, { nowIso = new Date().toISOString() } = {}) 
 }
 
 // Live spend for one row from the ad-platform reads, or null when there is no live read for it.
-// live: { google: { ok, byCampaign }, meta: { ok, byCampaign } } (by campaign name, for the report's range).
-function liveSpendFor(row, live) {
+// live: { google: { ok, byCampaign, costTo }, meta: { ok, byCampaign } } (by campaign name, for the report's range).
+// Same rules as constellation.periodSpend (DECISIONS 2026-12-02): a successful Meta read with no row for the
+// campaign is a real $0; a successful Google read with no row is $0 only when the Ads link is confirmed
+// (opts.googleLinkConfirmed) and the cost runs through yesterday MT or earlier; otherwise "No data yet".
+function liveSpendFor(row, live, opts = {}) {
   if (!row || !row.adsCampaignName || !live) return null;
   const platform = P.platformOf(row);
   const from = platform === "Google Ads" ? "Google Ads" : platform === "Meta" ? "Meta" : null;
@@ -155,7 +161,12 @@ function liveSpendFor(row, live) {
   const want = lc(row.adsCampaignName);
   let amount = 0, matched = false;
   for (const [name, v] of Object.entries(src.byCampaign)) if (lc(name) === want) { matched = true; amount += Number(v) || 0; }
-  if (!matched) return { unknown: true, from };
+  if (!matched) {
+    if (platform === "Meta") return { amount: 0, from };
+    const yesterday = opts.today ? C.addDays(opts.today, -1) : null;
+    if (opts.googleLinkConfirmed && src.costTo && yesterday && src.costTo <= yesterday) return { amount: 0, from };
+    return { unknown: true, from };
+  }
   return { amount: money(amount), from };
 }
 
@@ -269,11 +280,14 @@ function attribute(records, rows, cutoffMs) {
     const [platform = null, channel = null] = SELF_PLATFORM[r.raw.heardAbout] || [];
     return { key: "self:" + r.raw.heardAbout, label: `Self-reported: ${r.raw.heardAbout}`, rule: "self", platform, channel };
   }
-  // Off-site leads (hello@, Messenger, KSL, phone or text, …) with an R&O source tag but no campaign tag.
-  if (!records.some((r) => r.kind !== "customer")) {
+  // Off-site leads (hello@, Messenger, KSL, phone or text, …) with an R&O source tag but no campaign tag, and
+  // hand-added Leads-tab rows by their channel field (Goals spec gap list, Dec 2). Website records never take an
+  // off-site source from a tag.
+  if (!records.some((r) => r.kind !== "customer" && !(r.kind === "contact" && r.raw && r.raw.origin === "manual"))) {
     for (const r of records) {
       const t = sourceTags(r.raw).find((x) => OFFSITE_SOURCE[x]);
       if (t) return src(OFFSITE_SOURCE[t], "offsite");
+      if (r.kind === "contact" && r.raw && r.raw.origin === "manual" && CHANNEL_SOURCE[r.raw.channel]) return src(CHANNEL_SOURCE[r.raw.channel], "offsite");
     }
   }
   // Nothing to go on: the no-source footnote, split at the Release 3 cutoff.
@@ -364,7 +378,8 @@ function buildCampaignReport(input) {
   const out = [...groups.values()].map((g) => {
     const row = g.campaignId ? rowById.get(g.campaignId) : null;
     let spend = null, spendDisplay = null, cplDisplay = null, cpl = null, spendStatic = false, spendUpdated = null;
-    const liveSpend = liveSpendFor(row, input.liveSpend);
+    const liveSpend = liveSpendFor(row, input.liveSpend, { googleLinkConfirmed: !!(input.config && input.config.googleAdsLink && input.config.googleAdsLink.confirmed === true),
+      today: C.mtDayOfMs(input.nowMs || Date.now()) });
     if (row && liveSpend && liveSpend.unknown) {
       spendDisplay = "No data yet";
       cplDisplay = "—";

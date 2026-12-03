@@ -1,7 +1,7 @@
 {
   "_about": "Targets, baselines and thresholds for the admin OKRs tab (netlify/functions/_lib/constellation.js). Edit here, not in code. Never invent a number: leave a value null when it is not agreed.",
-  "version": "2026-11-29",
-  "updatedAt": "2026-11-29T16:15:00Z",
+  "version": "2026-12-02",
+  "updatedAt": "2026-12-03T02:00:00Z",
   "_updatedAtAbout": "When these targets were last saved to main (commit time, UTC). Bump it in the same commit whenever a target, baseline or flag changes; the admin shows it as 'Targets last updated'.",
   "ga4CustomDimensionsSince": "2026-11-25",
   "_ga4CustomDimensionsSinceAbout": "MT date (YYYY-MM-DD) the GA4 event-scope dimensions percent, page_path, device and variant were registered. Shown as 'Collecting since'; null shows a generic note.",
@@ -10,6 +10,46 @@
   "leadToRentalDays": 30,
   "mrrAtRiskDays": 60,
   "maxNewPaidStartsPerWeek": 1,
+  "googleAdsLink": {
+    "confirmed": false,
+    "checkedOn": null
+  },
+  "_googleAdsLinkAbout": "Set confirmed=true (and checkedOn, MT date) only after the GA4 property is checked and shows the Google Ads link. Until then an empty Google Ads cost result is 'No data yet', never $0 (Goals spec R9).",
+  "contactClickFields": {
+    "confirmed": false,
+    "checkedOn": null
+  },
+  "_contactClickFieldsAbout": "Set confirmed=true after the GA4 event-scope dimensions source, method and test_traffic for contact_click are registered on the property. Until then 'Homepage call and text taps' (I17) shows 'No data yet' (Goals spec R13).",
+  "executive": {
+    "proposal": true,
+    "reason": "Thresholds proposed in the Goals spec (product/okr-executive/tree.md), approved with the mockup by Matthew on 2026-12-02; not separately confirmed.",
+    "leadsPerDayMax": 1,
+    "emptyDaysPerWeek": 14,
+    "waitlistOfferHours": 24,
+    "winBackTarget": 6,
+    "winBackBy": "2026-12-14",
+    "winBackMidCount": 3,
+    "winBackMidBy": "2026-12-09",
+    "incomeEndingShareMax": 0.25,
+    "gaDropShare": 0.75,
+    "leadToRentalTarget": 0.25,
+    "renewalAnswerDays": 21,
+    "checkInDaysBefore": 30,
+    "replyBusinessHours": {
+      "days": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ],
+      "from": 8,
+      "to": 18
+    },
+    "contactClickSince": "2026-12-02T07:24:00Z",
+    "provisionalUntil": "2026-12-21"
+  },
   "payingStatuses": [
     "active",
     "past_due"

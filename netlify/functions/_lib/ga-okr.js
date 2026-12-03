@@ -14,6 +14,9 @@ const ga = require("./ga-traffic");
 
 const EVENTS = ["booking_form_start", "booking_request_submit", "scroll_depth", "personalization_exposure"];
 const CUSTOM = { percent: "customEvent:percent", page_path: "customEvent:page_path", device: "customEvent:device", variant: "customEvent:variant" };
+// contact_click (pb-metrics.js: method, source, page_path, test_traffic). Read only when metrics-config.json
+// contactClickFields.confirmed is true AND the property lists the dimensions (Goals spec R13, I17).
+const CONTACT = { source: "customEvent:source", method: "customEvent:method", test_traffic: "customEvent:test_traffic" };
 const BOOK_PATHS = new Set(["/book", "/book/", "/book.html"]);
 
 const inList = (fieldName, values) => ({ filter: { fieldName, inListFilter: { values } } });
@@ -24,7 +27,7 @@ const eq = (fieldName, value) => ({ filter: { fieldName, stringFilter: { matchTy
 // property exposes advertiserAdCost (Google Ads link).
 // `adsTo` = the last day to read Google Ads cost (GA4 imports cost about a day late, so callers pass
 // yesterday for a range that runs through today); no cost report when it falls before `from`.
-function okrRequests({ from, to, paidCampaigns = [], has = {}, adsCost = false, adsTo = to }) {
+function okrRequests({ from, to, paidCampaigns = [], has = {}, adsCost = false, adsTo = to, contactFrom = null }) {
   const dateRanges = [{ startDate: from, endDate: to }];
   const req = {
     events: { dimensions: [{ name: "eventName" }], metrics: [{ name: "eventCount" }], dateRanges, dimensionFilter: inList("eventName", EVENTS), limit: 50 },
@@ -38,6 +41,11 @@ function okrRequests({ from, to, paidCampaigns = [], has = {}, adsCost = false, 
   }
   const costTo = adsTo && adsTo < to ? adsTo : to;
   if (adsCost && costTo >= from) req.adsCost = { dimensions: [{ name: "sessionGoogleAdsCampaignName" }], metrics: [{ name: "advertiserAdCost" }], dateRanges: [{ startDate: from, endDate: costTo }], limit: 200 };
+  if (contactFrom && has.page_path && has.source && has.test_traffic && contactFrom <= to) {
+    const dims = [{ name: CUSTOM.page_path }, { name: CONTACT.source }, { name: CONTACT.test_traffic }];
+    req.contactClicks = { dimensions: dims, metrics: [{ name: "eventCount" }], dateRanges: [{ startDate: contactFrom > from ? contactFrom : from, endDate: to }],
+      dimensionFilter: eq("eventName", "contact_click"), limit: 200 };
+  }
   if (has.percent) {
     const dims = [{ name: CUSTOM.percent }].concat(has.page_path ? [{ name: CUSTOM.page_path }] : []);
     req.scroll = { dimensions: dims, metrics: [{ name: "eventCount" }], dateRanges, dimensionFilter: eq("eventName", "scroll_depth"), limit: 500 };
@@ -74,6 +82,16 @@ function mapOkrReports(resp, has = {}) {
     const top = Object.entries(byPage).sort((a, b) => b[1] - a[1])[0];
     out.topScrollPage = top ? { path: top[0], count: top[1] } : null;
   }
+  if (resp.contactClicks) {
+    const home = {}; const byPage = {};
+    for (const r of rowsOf(resp.contactClicks)) {
+      if (String(r.d[2] || "") === "1") continue; // TEST sessions (test_traffic = 1) are left out
+      const page = String(r.d[0] || "");
+      byPage[page] = (byPage[page] || 0) + r.m[0];
+      if (page === "/" || page === "/index.html") home[r.d[1] || "other"] = (home[r.d[1] || "other"] || 0) + r.m[0];
+    }
+    out.contactClicks = { home, byPage };
+  }
   if (resp.device) { const d = sumBy(resp.device); out.device = { mobile: d.mobile || 0, desktop: d.desktop || 0, unknown: total(d) - (d.mobile || 0) - (d.desktop || 0) }; }
   if (resp.variant) {
     const v = { control: { exposures: 0, starts: 0 }, personalized: { exposures: 0, starts: 0 } };
@@ -95,16 +113,16 @@ function mtYesterday(nowMs = Date.now()) {
 
 // Network: token, metadata, then every report in parallel. Never throws: returns { ok:false, reason } instead.
 // adsCostTo: the last day the Google Ads cost covers (to, or yesterday when the range reaches today).
-async function fetchOkrGa({ sa, propertyId, from, to, paidCampaigns = [], fetchFn = fetch, nowMs = Date.now() }) {
+async function fetchOkrGa({ sa, propertyId, from, to, paidCampaigns = [], fetchFn = fetch, nowMs = Date.now(), contactFrom = null }) {
   if (!sa) return { ok: false, reason: "Google Analytics is not set up: GA4_SERVICE_ACCOUNT is missing or unreadable." };
   try {
     const token = await ga.accessToken(sa, fetchFn);
     const meta = await ga.getMetadata(token, propertyId, fetchFn);
     const dims = new Set(meta.dimensions);
-    const has = Object.fromEntries(Object.entries(CUSTOM).map(([k, api]) => [k, dims.has(api)]));
+    const has = Object.fromEntries(Object.entries({ ...CUSTOM, ...CONTACT }).map(([k, api]) => [k, dims.has(api)]));
     const y = mtYesterday(nowMs);
     const adsCostTo = to > y ? y : to;
-    const reqs = okrRequests({ from, to, paidCampaigns, has, adsCost: meta.metrics.includes("advertiserAdCost"), adsTo: adsCostTo });
+    const reqs = okrRequests({ from, to, paidCampaigns, has, adsCost: meta.metrics.includes("advertiserAdCost"), adsTo: adsCostTo, contactFrom });
     const keys = Object.keys(reqs);
     const resps = await Promise.all(keys.map((k) => ga.runReport(token, propertyId, reqs[k], fetchFn)));
     const resp = Object.fromEntries(keys.map((k, i) => [k, resps[i]]));
@@ -130,4 +148,4 @@ async function fetchAdsCost({ sa, propertyId, from, to, fetchFn = fetch, nowMs =
   }
 }
 
-module.exports = { EVENTS, CUSTOM, okrRequests, mapOkrReports, fetchOkrGa, fetchAdsCost, mtYesterday };
+module.exports = { EVENTS, CUSTOM, CONTACT, okrRequests, mapOkrReports, fetchOkrGa, fetchAdsCost, mtYesterday };

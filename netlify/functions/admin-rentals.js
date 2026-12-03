@@ -25,7 +25,8 @@ async function returnSourceLead(rental) {
     return false;
   }
 }
-const { requireAuth, parseBody, parsePathSegments, json } = require("./_lib/admin");
+const { requireAuth, parseBody, parsePathSegments, json, adminEmail } = require("./_lib/admin");
+const capture = require("./_lib/goals-capture");
 const { isStale, runBillingSync } = require("./_lib/stripe-billing-job");
 
 function buildRenter(body) {
@@ -178,6 +179,35 @@ exports.handler = async (event, context) => {
 
     if (method === "PATCH" && id) {
       const body = parseBody(event);
+      // Goals R28: Log check-in / Their answer / Undo. Handled alone (no other fields change) with an audit entry.
+      if (body.checkIn || body.undoCheckIn || typeof body.renewal !== "undefined") {
+        const rental = await getRental(id).catch(() => null);
+        if (!rental) return json(404, { error: "not_found" });
+        const by = (await adminEmail(event, context).catch(() => null)) || "Owner";
+        const nowMs = Date.now();
+        let next = rental, checkIn = null;
+        if (body.undoCheckIn) {
+          const r = capture.undoCheckIn(next, String(body.undoCheckIn), { nowMs, by });
+          if (r.error) return json(404, { error: "check_in_not_found" });
+          next = r.rental;
+        }
+        if (body.checkIn) {
+          const r = capture.applyCheckIn(next, body.checkIn, { nowMs, by });
+          if (r.error === "date") return json(400, { error: "check_in_date", message: "Pick a date in the last 60 days." });
+          if (r.error) return json(400, { error: "check_in_how" });
+          next = r.rental; checkIn = r.checkIn;
+        }
+        if (typeof body.renewal !== "undefined") {
+          const r = body.renewal && body.renewal.restore !== undefined
+            ? capture.applyRenewal(next, null, { nowMs, by, restore: body.renewal.restore })
+            : capture.applyRenewal(next, body.renewal && body.renewal.answer, { nowMs, by });
+          if (r.error) return json(400, { error: "renewal_answer" });
+          next = r.rental;
+        }
+        const updated = await updateRental(id, { checkIns: next.checkIns || [], renewal: next.renewal === undefined ? null : next.renewal, audit: next.audit });
+        if (!updated) return json(404, { error: "not_found" });
+        return json(200, { rental: updated, checkIn });
+      }
       const patch = {};
       if (body.status && ["scheduled", "active", "completed", "cancelled"].includes(body.status)) {
         patch.status = body.status;

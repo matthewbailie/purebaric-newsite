@@ -327,3 +327,22 @@
 **Context:** Brooke Mickelsen's rental showed unpaid ("$529 of this not yet collected") on Nov 24 and Nov 30 although both of her invoices were paid. Subscriptions are linked by email or name (the waiver email and the Stripe email can differ), but payments were matched only by the renter email, so a rental linked by name got its dates from Stripe and never its payments; the webhook logged "no rental matched" and answered 200, so Stripe never retried.
 **Alternatives considered:** Special-casing her record (hides the next one); trusting the invoice in the webhook payload (it can be the pre-charge open snapshot); having the hourly billing job re-total payments for every rental (would change stored payment data on deploy without a separate yes; left as a follow-up).
 **Status:** Proposed (PR on `fix/admin-paid-status`). Not deployed. Recovery after merge: "Sync payments from Stripe" on each affected rental, with Matthew's yes.
+
+## 2026-12-02 Goals page replaces the OKR tree; one PR for Phase 1 and Phase 2
+
+**Decision:** The "OKRs, KPIs, and Metrics" sub-tab becomes "Goals" (3 goal cards, 6 key results, 20 leading numbers, drills at `#okrs/<fill|keep|leads|costs>[/<id>]`), built from `purebaric-team/product/okr-executive/` (spec.md, capabilities.md, strings.md frozen Dec 2, 3:08 PM MT plus S-I13-ERR). `GET /api/admin/metrics` keeps one request and adds `executive` (`_lib/okr-exec.js`); the R3 pace rules live in `_lib/pace.js` and Home's status rows use the same functions. Every visible Goals string comes from the frozen snapshot (`_data/okr-exec-strings.json`, browser copy `admin-okr-exec-strings.js`); S-PREVIEW never ships. The old tree (`_lib/okr-tree.js`, `admin-okr-tree.js/.css`) is removed. Phase 1 and Phase 2 ship in one PR (spec.md:49, decided Dec 2, 6:45 PM MT).
+**Context:** Matthew approved the mockups Dec 2, 6:33 PM MT. The tree stacked 13 cards, hid January and could print total spend as cost per lead.
+**Status:** Proposed (local branch `feat/okr-executive`). Not pushed or deployed.
+
+## 2026-12-02 Renewal check-ins and win-back steps are logged in the portal (reverses 2026-11-25)
+
+**Decision:** Rentals gets "Renewals coming up" with "Log check-in" (how, date up to 60 days back and never in the future, their answer, optional note), stored on the rental as `checkIns[]` and `renewal` with an `audit[]` entry, through the existing rentals PATCH; Undo for 10 seconds. Customers gets "Past renters" with "Invited back" / "They replied", stored as `customer.winBack {sentAt, repliedAt}` through the customers PATCH; "Rented again" is derived, do-not-contact customers get no buttons and the server refuses them, and nothing is written to the Leads list, so the real-lead count is unchanged.
+**Context:** The 2026-11-25 entry recorded that Matthew said no to portal buttons for renewal check-ins. The Goals spec he approved on Dec 2 (R28, R29, screens/p2-capture) asks for exactly these buttons; January renewals cannot be tracked without them. First replies still have no button (`firstContactedAt` stays out).
+**Status:** Proposed with the Goals PR. Not deployed.
+
+## 2026-12-02 Empty spend reads: Meta empty is a real $0; Google empty waits for a confirmed link (amends 2026-11-27)
+
+**Decision:** In the shared `constellation.js` spend code (Home, Goals and Leads by Campaign): an OK Meta read with no rows is a real $0. An empty Google Ads cost read is $0 only when `metrics-config.json` `googleAdsLink.confirmed` is true and the range ends on or before yesterday MT; until then it is "No data yet" with "Google Ads link not confirmed yet." (default unconfirmed). A failed read is always "No data yet", and a total shows only when both sources have a number or a real $0. Cost per lead is spend ÷ the shared real-lead count; 0 leads shows "No leads yet". Leads by Campaign also groups hand-added Leads by their channel field.
+**Context:** 2026-11-27 treated every empty read as unknown. With no Meta ads running, that made total spend and cost per lead "No data yet" forever. The approved Goals spec (edge cases) sets the rule above.
+**Alternatives considered:** Keep Meta empty as unknown (total never shows); treat Google empty as $0 now (the GA4–Ads link has not been confirmed, so an empty read can mean "not linked").
+**Status:** Proposed with the Goals PR. Not deployed.

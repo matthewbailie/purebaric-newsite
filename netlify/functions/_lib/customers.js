@@ -44,6 +44,7 @@ function groupCustomers({ manualCustomers = [], rentals = [], bookings = [], wai
     c.address = m.address || c.address;
     c.notes = m.notes || c.notes;
     c.tags = m.tags || c.tags;
+    if (m.winBack) c.winBack = m.winBack; // Goals R29 (Invited back / They replied)
     c.nameKey = nameKey(c.name); c.phoneDigits = phoneDigits(c.phone);
     touch(c, m.createdAt); touch(c, m.updatedAt);
   });

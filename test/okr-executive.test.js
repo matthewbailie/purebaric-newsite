@@ -257,13 +257,15 @@ test("T17a: web-form + hand-added Marketplace → 2 this week, 'Website form 1 �
   assert.ok(ex.kr.KR5.breakdown.includes(`${S("S-ADDED")}: Marketplace 1`), ex.kr.KR5.breakdown);
   assert.equal(ex.kr.KR5.label, S("S-KR5-L"));
 });
-test("T17b: before R27, a hand-added Other lead noted 'KSL' stays under Other with the for-now note", () => {
+// T17b's precondition ("before R27") no longer holds: Phase 1 and 2 ship in one PR (spec.md:49, Dec 2, 6:45 PM MT).
+// With R27 shipped, an old Other lead stays on Other (T27b) and the for-now note is gone.
+test("T17b/T27b: a hand-added Other lead noted 'KSL' stays under Other; with R27 shipped the for-now note is gone", () => {
   const extra = { id: "k9", origin: "manual", channel: "other", status: "active", name: "Ksl Buyer", note: "KSL", firstContactAt: iso("2026-12-02", "08:00"), createdAt: iso("2026-12-02", "08:00") };
   const { input } = build({ contacts: [...leadsThisWeek().contacts, extra] });
   const g = X().leadsByChannel(input, { from: "2026-11-30", to: "2026-12-02" });
   assert.equal(g.added.other, 1);
   assert.ok(!("ksl" in g.added));
-  assert.equal(g.otherNote, S("S-OTHER-NOW"));
+  assert.equal(g.otherNote, null);
 });
 test("T17c/X-cover: coverage line is stated and nothing claims an all-channel total", () => {
   const { ex } = build();
@@ -449,4 +451,95 @@ test("X-one-request: the same GET returns `executive`; Stripe unset → No data 
   assert.equal(body.executive.kr.KR1.text, NODATA);
   assert.equal(body.executive.sources.stripe, "nodata");
   assert.equal(typeof body.executive.kr.KR5.value, "number");
+});
+
+// ───────── Remaining capabilities.md tests (added with the build) ─────────
+const GAO = require("../netlify/functions/_lib/ga-okr");
+const ccCfg = () => { const c = linked(true); c.contactClickFields = { confirmed: true, checkedOn: "2026-12-02" }; return c; };
+test("T2b: paying ≥ 6 → O1 bar full, gap line 'Goal reached', On track", () => {
+  const { ex } = build({ subs: [...SUBS, sub("new1", 529, { start_date: sec("2026-11-28"), created: sec("2026-11-28") })] });
+  assert.equal(ex.kr.KR1.value, 6);
+  assert.equal(ex.goals[0].bar.pct, 100);
+  assert.equal(ex.kr.KR1.gap, S("S-GAP-DONE"));
+  assert.equal(ex.kr.KR1.status, "ok");
+});
+test("T4a: 5 paying subs and 1 paused → KR1 '5'", () => {
+  const { ex } = build();
+  assert.equal(ex.kr.KR1.text, "5");
+});
+test("T6b: start $3,200, now $2,570, average rate $630 → KR4 Off track", () => {
+  assert.equal(X().mrrStatus({ now: 2570, start: 3200, avgRate: 630 }), "off");
+});
+test("T13a/T13b: I17 counts homepage taps by source (TEST left out); a /book tap shows only in the drill by page", () => {
+  const resp = { contactClicks: { rows: [
+    { dimensionValues: [{ value: "/" }, { value: "hero" }, { value: "0" }], metricValues: [{ value: "2" }] },
+    { dimensionValues: [{ value: "/" }, { value: "footer" }, { value: "0" }], metricValues: [{ value: "1" }] },
+    { dimensionValues: [{ value: "/" }, { value: "hero" }, { value: "1" }], metricValues: [{ value: "1" }] },
+    { dimensionValues: [{ value: "/book" }, { value: "header" }, { value: "0" }], metricValues: [{ value: "1" }] },
+  ] } };
+  const mapped = GAO.mapOkrReports(resp, { page_path: true, source: true, test_traffic: true });
+  const { ex } = build({ config: ccCfg(), ga: liveGa({ contactClicks: mapped.contactClicks }) });
+  assert.equal(ex.rows.I17.text, "3 · hero 2 · footer 1");
+  assert.equal(ex.rows.I17.byPage["/book"], 1);
+});
+test("T13c/T18c: 0 homepage taps by Friday 6 PM MT → At risk; target is the provisional one", () => {
+  const fri = msAt("2026-12-04", "18:30");
+  const { ex } = build({ config: ccCfg(), ga: liveGa({ contactClicks: { home: {}, byPage: {} } }) }, { nowMs: fri });
+  assert.equal(ex.rows.I17.status, "risk");
+  assert.equal(ex.rows.I17.target, S("S-I17-TS"));
+  assert.match(S("S-I17-TS"), /provisional/);
+});
+test("T14a/T14b: a lead from Sat 5:30 PM MT with no touch is not waiting at Mon 8:20 AM (50 business min) but is at Mon 9:10 AM", () => {
+  const lead = { id: "w1", origin: "form", channel: "email", status: "active", name: "Wait Person", email: "wait@example.com", firstContactAt: iso("2026-12-05", "17:30"), createdAt: iso("2026-12-05", "17:30") };
+  const input = { ...leadsThisWeek(), contacts: [lead], bookings: [] };
+  assert.equal(X().waitingForReply(input, msAt("2026-12-07", "08:20")), 0);
+  assert.equal(X().waitingForReply(input, msAt("2026-12-07", "09:10")), 1);
+  const { ex } = build({ contacts: [lead], bookings: [] }, { nowMs: msAt("2026-12-07", "09:10") });
+  assert.equal(ex.rows.I4.status, "risk");
+});
+test("T15c: no chamber freed while someone waited → I2 shows the empty line and no status", () => {
+  const { ex } = build();
+  assert.equal(ex.rows.I2.text, S("S-I2-E"));
+  assert.equal(ex.rows.I2.status, null);
+});
+test("T16a: a sub with cancel_at_period_end → I10 = 1, At risk", () => {
+  const subs = SUBS.map((s) => (s.id === "sub_sam" ? { ...s, cancel_at_period_end: true } : s));
+  const { ex } = build({ subs });
+  assert.equal(ex.rows.I10.value, 1);
+  assert.equal(ex.rows.I10.status, "risk");
+});
+function buildInv(invoices) {
+  const input = { period: "week", nowMs: NOW, subs: SUBS, stripe: { configured: true }, fetchedAt: { portalMs: NOW, stripeMs: NOW }, machines: MACHINES, rentals: [], config: linked(true), ga: liveGa(), meta: metaOk(0), ...leadsThisWeek() };
+  return X().buildExecutive({ report: C.buildReport(input), input, nowMs: NOW, portalOk: true, invoices });
+}
+test("T16b: invoices paid this month $529 and $579, one failed → I13 '$1,108 · 1 failed', At risk", () => {
+  const inv = (amt, status, day, subId) => ({ livemode: true, status, amount_paid: status === "paid" ? amt * 100 : 0, amount_due: amt * 100, amount_remaining: status === "paid" ? 0 : amt * 100,
+    subscription: subId, created: sec(day), attempt_count: 1, status_transitions: { paid_at: status === "paid" ? sec(day) : null, finalized_at: sec(day) } });
+  const ex = buildInv({ ok: true, list: [inv(529, "paid", "2026-12-01", "sub_sam"), inv(579, "paid", "2026-12-02", "sub_mike"), inv(590, "open", "2026-12-01", "sub_lisa")] });
+  assert.equal(ex.rows.I13.text, "$1,108 · 1 failed");
+  assert.equal(ex.rows.I13.status, "risk");
+});
+test("T16c: the invoice read fails → I13 No data yet; I10 keeps the Stripe part and says 'Failed payments not read.'", () => {
+  const ex = buildInv({ ok: false });
+  assert.equal(ex.rows.I13.text, NODATA);
+  assert.equal(typeof ex.rows.I10.value, "number");
+  assert.equal(ex.rows.I10.note, S("S-I13-ERR"));
+  assert.equal(S("S-I13-ERR"), "Failed payments not read.");
+});
+test("T14c: I5 is the same number as the Leads badge (2 due → '2')", () => {
+  const Ld = require("../netlify/functions/_lib/leads");
+  const mk = (id, f) => ({ id, origin: "manual", channel: "call", status: "active", name: "Due " + id, phone: "8015550100", followUpOn: f, firstContactAt: iso("2026-11-20", "10:00"), createdAt: iso("2026-11-20", "10:00") });
+  const contacts = [mk("d1", "2026-12-01"), mk("d2", "2026-12-02"), mk("d3", "2026-12-20")];
+  const badge = Ld.dueCount(contacts.map(Ld.normalizeLead).filter(Boolean), "2026-12-02");
+  assert.equal(badge, 2);
+  const { ex } = build({ contacts });
+  assert.equal(ex.rows.I5.text, "2");
+  assert.equal(ex.rows.I5.status, "risk");
+});
+test("T15b: a rental cancelled Dec 1 3 PM MT, waitlist active, hold set Dec 2 10 AM MT on that chamber → I2 '1 of 1', On track", () => {
+  const rentals = [{ id: "r_c", status: "cancelled", cancelledAt: iso("2026-12-01", "15:00"), chamberId: "ch3", startDate: "2026-11-01", endDate: "2027-01-31" }];
+  const waitlist = [{ id: "w_1", status: "hold", createdAt: iso("2026-11-20", "09:00"), notifiedAt: iso("2026-12-02", "10:00"), notifiedChamberId: "ch3" }];
+  const { ex } = build({ rentals, waitlist });
+  assert.equal(ex.rows.I2.text, "1 of 1");
+  assert.equal(ex.rows.I2.status, "ok");
 });

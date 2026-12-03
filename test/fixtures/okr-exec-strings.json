@@ -1,5 +1,5 @@
 {
- "_source": "purebaric-team/product/okr-executive/strings.md, FROZEN Wed Dec 2, 2026, 3:08 PM MT",
+ "_source": "purebaric-team/product/okr-executive/strings.md (FROZEN Wed Dec 2, 2026, 3:08 PM MT; S-I13-ERR added 6:45 PM MT)",
  "strings": {
   "S-NAV": "Home|Rental requests|Rentals|Chambers|Customers|Waitlist|Leads|Reviews|Pricing & Payments|Service Area|Delivery availability|Notifications|Outreach|Site OKRs & Analytics|Admin|Analytics & Data|Leads by Campaign|☰|i|▾|▴",
   "S-TAB": "Goals",
@@ -311,6 +311,7 @@
   "S-I12-TS": "$0 or more",
   "S-I12-W": "Hold or grow.",
   "S-I13-SH": "Failed payments",
+  "S-I13-ERR": "Failed payments not read.",
   "S-I13-TS": "0",
   "S-I13-W": "A failed payment is the earliest sign a renter may stop.",
   "S-I14-SH": "Leads you added",
