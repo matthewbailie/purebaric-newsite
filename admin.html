@@ -2157,10 +2157,14 @@ The Purebaric team</textarea></div>
     if (btn) btn.click();
   }
   function setGoalsView(view) {
-    _goalsView = view || { drill: null, item: null };
+    const next = view || { drill: null, item: null };
+    const prev = _goalsView || { drill: null, item: null };
+    // T19b: remember the overview scroll, and restore it on ‹ All goals. Do not scrollIntoView the mount (that jumped to the top of the panel and covered the place the user left).
+    if (window.PurebaricGoals && !prev.drill && next.drill) PurebaricGoals.saveOverviewScroll();
+    _goalsView = next;
     try { history.replaceState(null, '', window.PurebaricGoals.hashFor(_goalsView)); } catch (e) { /* not critical */ }
     renderGoals();
-    const m = goalsMount(); if (m && !_goalsView.item && m.scrollIntoView) try { m.scrollIntoView({ block: 'start' }); } catch (e) { /* old browsers */ }
+    if (window.PurebaricGoals && prev.drill && !next.drill) PurebaricGoals.restoreOverviewScroll();
   }
   function renderGoals(extra) {
     const mount = goalsMount();

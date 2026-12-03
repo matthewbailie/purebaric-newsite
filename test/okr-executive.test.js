@@ -374,6 +374,19 @@ test("T5b: before R28, KR3 is Not tracked yet with the reason; count and $ still
   assert.equal(ex.kr.KR3.note, S("S-KR3-N"));
   assert.ok(ex.kr.KR3.value != null);
 });
+test("T5a: 3 linked rentals end in January and one Stripe sub's product name implies January but its rental ends in March → KR3 counts 3, not 4", () => {
+  const march = sub("pat", 499, { items: { data: [{ quantity: 1, price: { unit_amount: 49900, nickname: "January 12-month home", product: { name: "January 12-month home" }, recurring: { interval: "month", interval_count: 1 } } }] } });
+  const rentals = [
+    { id: "r1", status: "active", stripeSubscriptionId: "sub_sam", endDate: "2027-01-06" },
+    { id: "r2", status: "active", stripeSubscriptionId: "sub_lisa", endDate: "2027-01-19" },
+    { id: "r3", status: "active", stripeSubscriptionId: "sub_mike", endDate: "2027-01-25" },
+    { id: "r4", status: "active", stripeSubscriptionId: "sub_pat", endDate: "2027-03-15" },
+  ];
+  const { ex } = build({ subs: SUBS.concat([march]), rentals });
+  assert.equal(ex.kr.KR3.count, 3);
+  assert.equal(ex.kr.KR3.value, 1698);
+  assert.equal(ex.kr.KR3.text, "$1,698");
+});
 test("T8a: 2 of 2 known source → '2 of 2', Too few to judge, 'Proposed: 75% by Dec 15'", () => {
   const contacts = leadsThisWeek().contacts.map((c) => (c.status === "active" ? { ...c, leadSource: { channel: "organic" } } : c));
   const { ex } = build({ contacts });
@@ -613,6 +626,14 @@ test("T14c: I5 is the same number as the Leads badge (2 due → '2')", () => {
   const { ex } = build({ contacts });
   assert.equal(ex.rows.I5.text, "2");
   assert.equal(ex.rows.I5.status, "risk");
+});
+test("T15a: 8 chambers, 5 paying all of Mon and Tue, read on Wed → I1 = 6, At risk", () => {
+  const paying = [sub("a", 529), sub("b", 590), sub("c", 579), sub("d", 979), sub("e", 529)];
+  const machines = Array.from({ length: 8 }, (_, i) => ({ id: "m" + i, name: "M" + (i + 1), status: "active" }));
+  const { ex } = build({ subs: paying, machines });
+  assert.equal(ex.rows.I1.value, 6);
+  assert.equal(ex.rows.I1.text, "6");
+  assert.equal(ex.rows.I1.status, "risk");
 });
 test("T15b: a rental cancelled Dec 1 3 PM MT, waitlist active, hold set Dec 2 10 AM MT on that chamber → I2 '1 of 1', On track", () => {
   const rentals = [{ id: "r_c", status: "cancelled", cancelledAt: iso("2026-12-01", "15:00"), chamberId: "ch3", startDate: "2026-11-01", endDate: "2027-01-31" }];

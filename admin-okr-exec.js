@@ -61,9 +61,19 @@
     return '<div class="goals-head"><h2>' + esc(S('S-TAB')) + '</h2><div class="seg" role="radiogroup" aria-label="' + esc(S('S-PERIOD-LBL')) + '">' + seg + '</div></div>' + meta;
   }
 
+  function overviewValue(id, c) {
+    if (c.status === 'nodata') return S('S-ST-NODATA');
+    if (c.status === 'nt' || c.empty) return '—';
+    // I13's text is "$1,110 · 0 failed"; the overview row is the failed count, never the cash collected.
+    if (id === 'I13') {
+      if (c.failed == null || !Number.isFinite(Number(c.failed))) return S('S-ST-NODATA');
+      return String(c.failed);
+    }
+    return firstPart(c.text);
+  }
   function row(data, id, key) {
     const c = cellOf(data, id);
-    const v = c.status === 'nodata' ? S('S-ST-NODATA') : c.status === 'nt' || c.empty ? '—' : firstPart(c.text);
+    const v = overviewValue(id, c);
     const t = targetShort(id, c);
     return '<li><a class="row" href="#okrs/' + key + '/' + id.toLowerCase() + '" data-id="' + id + '">' + dot(c.status) + '<span class="nm">' + esc(shortName(id)) + '</span>'
       + '<span class="vt"><span class="v">' + esc(v) + '</span>' + (t ? '<span class="t"><span class="sr">' + esc(fill('S-TARGET', { x: t })) + '</span><span aria-hidden="true">' + esc(t) + '</span></span>' : '') + '</span></a></li>';
@@ -236,12 +246,32 @@
     if (t.dataset.retry) { e.preventDefault(); if (o.onRetry) o.onRetry(); return; }
     if (t.dataset.info) { e.preventDefault(); rerender(mount, { pop: o.pop === t.dataset.info ? null : t.dataset.info }); const b = mount.querySelector('[data-info="' + t.dataset.info + '"]'); if (b) b.focus(); return; }
     if (t.dataset.closePop) { e.preventDefault(); const id = o.pop; rerender(mount, { pop: null }); const b = mount.querySelector('[data-info="' + id + '"]'); if (b) b.focus(); return; }
-    if (t.dataset.rows) { e.preventDefault(); const s = new Set(o.openRows || []); if (s.has(t.dataset.rows)) s.delete(t.dataset.rows); else s.add(t.dataset.rows); rerender(mount, { openRows: s }); const b = mount.querySelector('[data-rows="' + t.dataset.rows + '"]'); if (b) b.focus(); return; }
+    if (t.dataset.rows) { e.preventDefault(); const s = (o.openRows instanceof Set) ? o.openRows : new Set(o.openRows || []); if (s.has(t.dataset.rows)) s.delete(t.dataset.rows); else s.add(t.dataset.rows); rerender(mount, { openRows: s }); const b = mount.querySelector('[data-rows="' + t.dataset.rows + '"]'); if (b) b.focus(); return; }
     if (t.dataset.open) { e.preventDefault(); if (o.onOpen) o.onOpen(t.dataset.open, t.dataset.for || null); return; }
     const href = t.getAttribute && t.getAttribute('href');
-    if (href && href.indexOf('#okrs') === 0) { e.preventDefault(); const view = parseHash(href); if (o.onNav) o.onNav(view, href); else rerender(mount, { view, pop: null }); }
+    if (href && href.indexOf('#okrs') === 0) {
+      e.preventDefault();
+      const view = parseHash(href);
+      const prev = o.view || {};
+      if (!prev.drill && view.drill) saveOverviewScroll();
+      if (o.onNav) o.onNav(view, href);
+      else {
+        rerender(mount, { view, pop: null });
+        if (prev.drill && !view.drill) restoreOverviewScroll();
+      }
+    }
   }
   function onKey(mount, e) { if (e.key === 'Escape' && mount.__gx && mount.__gx.pop) { const id = mount.__gx.pop; rerender(mount, { pop: null }); const b = mount.querySelector('[data-info="' + id + '"]'); if (b) b.focus(); } }
 
-  return { render, html, parseHash, hashFor, weekLabel, KEY_OF, GOAL_OF };
+  let overviewScrollY = 0;
+  function saveOverviewScroll(win) {
+    const w = win || (typeof window !== 'undefined' ? window : null);
+    if (w) overviewScrollY = w.scrollY || 0;
+  }
+  function restoreOverviewScroll(win) {
+    const w = win || (typeof window !== 'undefined' ? window : null);
+    if (w && typeof w.scrollTo === 'function') w.scrollTo(0, overviewScrollY || 0);
+  }
+
+  return { render, html, parseHash, hashFor, weekLabel, KEY_OF, GOAL_OF, saveOverviewScroll, restoreOverviewScroll };
 });

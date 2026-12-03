@@ -20,11 +20,20 @@ const P2 = require("../admin-goals-capture.js");
 const sec = (day, hm = "12:00") => Math.floor(Date.parse(`${day}T${hm}:00-07:00`) / 1000);
 const NOW = sec("2026-12-02", "14:41") * 1000;
 function payload(over = {}) {
+  const { invoices = null, pricing: pricingOver, ...inputOver } = over;
   const input = { period: "week", nowMs: NOW, subs: [], stripe: { configured: true }, fetchedAt: { portalMs: NOW, stripeMs: NOW }, machines: [], rentals: [],
     config: JSON.parse(JSON.stringify(realConfig)), ga: { ok: true, readMs: NOW, from: "2026-11-30", to: "2026-12-02", adsCostTo: "2026-12-01", adsCost: {}, has: {}, scroll: {}, device: {} },
-    meta: { ok: true, configured: true, readMs: NOW, total: 0 }, bookings: [], waitlist: [], customers: [], contacts: [], ...over };
-  const pricing = over.pricing !== undefined ? over.pricing : { months: { 12: 1, 4: 2 }, business: { 3: 3 } };
-  return X.buildExecutive({ report: C.buildReport(input), input, pricing, nowMs: NOW, portalOk: true });
+    meta: { ok: true, configured: true, readMs: NOW, total: 0 }, bookings: [], waitlist: [], customers: [], contacts: [], ...inputOver };
+  const pricing = pricingOver !== undefined ? pricingOver : { months: { 12: 1, 4: 2 }, business: { 3: 3 } };
+  return X.buildExecutive({ report: C.buildReport(input), input, pricing, nowMs: NOW, portalOk: true, invoices });
+}
+function inv(amt, status, day, subId) {
+  return { livemode: true, status, amount_paid: status === "paid" ? amt * 100 : 0, amount_due: amt * 100, amount_remaining: status === "paid" ? 0 : amt * 100,
+    subscription: subId, created: sec(day), attempt_count: 1, status_transitions: { paid_at: status === "paid" ? sec(day) : null, finalized_at: sec(day) } };
+}
+function overviewVal(html, id) {
+  const m = html.match(new RegExp('data-id="' + id + '"[\\s\\S]*?<span class="v">([^<]*)</span>'));
+  return m ? m[1] : null;
 }
 const RATE_BITS = (() => {
   const rs = payload().drills.keep.rates;
@@ -150,6 +159,14 @@ test("T19a/T19b: a row links to its drill with the item open; the drill's back l
   assert.match(s.populated, /href="#okrs\/fill\/i5"/);
   assert.match(s.fill, /<details open data-id="I5" id="gx-i5"/);
   assert.match(s.fill, /class="back" href="#okrs"/);
+  assert.equal(strings["S-BACK"], "‹ All goals");
+  // T19b: ‹ All goals restores the overview scrollY saved when leaving (390: y373 must not land at y142).
+  const win = { scrollY: 373, calls: [], scrollTo(x, y) { this.calls.push([x, y]); this.scrollY = y; } };
+  G.saveOverviewScroll(win);
+  win.scrollY = 142;
+  G.restoreOverviewScroll(win);
+  assert.deepEqual(win.calls, [[0, 373]]);
+  assert.equal(win.scrollY, 373);
 });
 
 test("T17a/D9: the O3 card shows 'Added by you' under the rows; the empty state (no hand-added lead) hides the line", () => {
@@ -171,6 +188,19 @@ test("T27a: a KSL lead (and a DM lead) show by name under Added by you on the O3
 test("T19a: 'Open in Leads' on I5 is marked to open the Leads tab filtered to due", () => {
   const s = STATES().fill;
   assert.match(s, /data-open="Leads"[^>]*data-for="I5"[^>]*data-lead-due="1"/);
+});
+test("I13 overview row shows the failed count, not cash collected; a failed invoice read still says No data yet, never 0", () => {
+  const zero = G.html({ data: payload({ invoices: { ok: true, list: [inv(1110, "paid", "2026-12-01", "sub_a")] } }), openRows: new Set(["O2"]) });
+  assert.equal(overviewVal(zero, "I13"), "0");
+  assert.doesNotMatch(zero, /data-id="I13"[\s\S]{0,400}?\$1,110/);
+  const one = G.html({ data: payload({ invoices: { ok: true, list: [inv(1110, "paid", "2026-12-01", "sub_a"), inv(590, "open", "2026-12-01", "sub_b")] } }), openRows: new Set(["O2"]) });
+  assert.equal(overviewVal(one, "I13"), "1");
+  const drill = G.html({ data: payload({ invoices: { ok: true, list: [inv(1110, "paid", "2026-12-01", "sub_a")] } }), view: { drill: "keep", item: "I13" } });
+  assert.match(drill, /id="gx-i13"[\s\S]*?<span class="v">\$1,110 · 0 failed<\/span>/);
+  const none = G.html({ data: payload({ invoices: { ok: false } }), openRows: new Set(["O2"]) });
+  assert.equal(overviewVal(none, "I13"), strings["S-ST-NODATA"]);
+  assert.equal(strings["S-ST-NODATA"], "No data yet");
+  assert.notEqual(overviewVal(none, "I13"), "0");
 });
 test("T18a: the Goals page has no inputs (check-ins are logged on Rentals)", () => {
   const rentals = [{ id: "r1", status: "active", stripeSubscriptionId: "sub_x", endDate: "2027-01-06" }];
