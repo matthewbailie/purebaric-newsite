@@ -26,7 +26,7 @@ function publicHtml() {
 
 const C_NEW = [
   ["index.html", "Daily 1.5 ATA hyperbaric sessions at home, with 99.9% oxygen via mask and no per-session fees."],
-  ["index.html", "Up to two 1.5 ATA sessions a day with 99.9% oxygen via mask, at home."],
+  ["index.html", "1.5 ATA sessions with 99.9% oxygen via mask, at home. We provide support and pick up the chamber at the end of your rental."],
   ["pricing.html", "The Soft-Shell 1.5 ATA in your home, with daily sessions and no per-session fees."],
   ["pricing.html", "<strong>No per-session fees.</strong> The rental price stays the same however often you use it."],
 ];
