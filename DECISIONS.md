@@ -293,6 +293,14 @@
 
 **Status:** On `release/2026-12-01`. Not deployed.
 
+## 2026-11-27 First-party visit_number on conversions (measurement only)
+
+**Decision:** A first-party `pb_vn` clock in `pb-metrics.js` records visit count (`n`), first-visit time (`c`) and last activity (`u`) in localStorage, with no PII and no sessionStorage. A new visit starts when no clock exists or when 30 minutes have passed since `u`; the clock expires 90 days after `c` and resets to `n=1` with a fresh `c` (same window rule as `pb_ft`). Bucketed strings `visit_number` (`1` / `2` / `3` / `4-5` / `6+`) and `days_since_first_visit` (`0` / `1-3` / `4-7` / `8-30` / `31+`) are attached through `trackPurebaricEvent` and `funnelParams` on the client conversion events, `contact_click` and `pz_check`. The same buckets are posted as `ls_visit_number` and `ls_days_since_first_visit`, allowlisted in `lead-source.js`, stored on all four public form handlers, and sent on `booking_lead_submit` and `booking_request_submit` only. Capture is skipped and the key is erased on GPC, DNT, the `/privacy` opt-out (including `pb_pz_off=1`) or `internal=1`. `p.n` and personalization are unchanged. No consent banner and no new customer-facing text.
+
+**Context:** Matthew asked to track return visitors and how many visits happen before a conversion. GA4's `newVsReturning` cannot answer the visit-count question. The personalization counter `p.n` uses a tab-session and a 45-day TTL, so it is not reused. Amendment (Grok Bot, Nov 27, 11:27 AM MT): ship as its own branch after the Dec 1 batch, not in PR #41; no raw counters to GA4 or the portal.
+
+**Status:** On `feat/visit-number`. Not deployed. Merge waits on Matthew's yes after PR #41.
+
 ## 2026-11-27 /api/pricing is the single source of truth for rental rates
 
 **Decision:** `GET /api/pricing` (admin-edited rates stored in Netlify Blobs, served by `pricing-public.js`) is the single source of truth for home and business monthly rates. Public pages, admin and `storage.js` share one fallback module, `pricing-defaults.js`, used only when that read is missing. A snapshot test and `npm run check:pricing` (a read-only live GET) fail if the fallback drifts from the API. JSON-LD on `/pricing` keeps the 1/3/6/12 term set, with every value matching the API; the catalog is also rewritten from the API at runtime. Live Blobs prices are not changed by this work.
