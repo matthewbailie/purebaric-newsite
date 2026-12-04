@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head>
 <meta charset="UTF-8">
+<script>(function(w){var n=w.navigator||{},s=n.globalPrivacyControl===true||n.doNotTrack==='1'||n.doNotTrack==='yes'||w.doNotTrack==='1'||n.msDoNotTrack==='1';try{var l=w.localStorage;s=s||l.getItem('pb_cookie')==='decline'||l.getItem('purebaric_cookie_consent')==='declined'}catch(e){}if(s){w.oaiq=function(){};return}!function(w,d,s,u){if(w.oaiq)return;var q=function(){q.q.push(arguments)};q.q=[];w.oaiq=q;var j=d.createElement(s);j.async=1;j.src=u;var f=d.getElementsByTagName(s)[0];f.parentNode.insertBefore(j,f);}(window,document,"script","https://bzrcdn.openai.com/sdk/oaiq.min.js");oaiq("init",{pixelId:"FSp642dhgNjrbx37b1BUvk"});})(window);</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Join the Waitlist, Purebaric Hyperbaric Chamber Rentals in Utah</title>
 <meta name="description" content="All chambers reserved? Join the Purebaric waitlist. We work the queue in order and notify you the moment a unit opens up in Utah.">
@@ -60,6 +61,7 @@
 @media(max-width:820px){.frm .row2{grid-template-columns:1fr}}
 </style>
   <script src="/pb-metrics.js"></script>
+  <script src="/pb-oai.js"></script>
   <script src="/pb-personalize.js" defer></script>
 </head><body>
 <header>
@@ -263,10 +265,11 @@ document.getElementById('waitlistForm').addEventListener('submit',function(e){
   if(window.appendPurebaricLeadSource)window.appendPurebaricLeadSource(data,{firstName:document.getElementById('wlFirst').value,lastName:document.getElementById('wlLast').value,email:document.getElementById('wlEmail').value});
   var orig=btn.innerHTML;btn.disabled=true;btn.innerHTML='Submitting...';
   fetch('/api/waitlist-join',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:data.toString()})
-   .then(function(r){return r.json().catch(function(){return {};});})
+   .then(function(r){var ok=r.ok;return r.json().catch(function(){return {};}).then(function(j){if(j&&typeof j==='object')j._httpOk=ok;return j;});})
    .then(function(j){
      btn.disabled=false;btn.innerHTML=orig;
      if(j&&(j.ok||j.success)){
+       if(j._httpOk!==false)window.trackPurebaricOai?.('lead_created');
        window.trackPurebaricEvent?.('waitlist_join',{
          rental_length:document.getElementById('wlLength').value||'unspecified',
          urgency:document.getElementById('wlUrgency').value||'unspecified',

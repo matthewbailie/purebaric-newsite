@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head>
 <meta charset="UTF-8">
+<script>(function(w){var n=w.navigator||{},s=n.globalPrivacyControl===true||n.doNotTrack==='1'||n.doNotTrack==='yes'||w.doNotTrack==='1'||n.msDoNotTrack==='1';try{var l=w.localStorage;s=s||l.getItem('pb_cookie')==='decline'||l.getItem('purebaric_cookie_consent')==='declined'}catch(e){}if(s){w.oaiq=function(){};return}!function(w,d,s,u){if(w.oaiq)return;var q=function(){q.q.push(arguments)};q.q=[];w.oaiq=q;var j=d.createElement(s);j.async=1;j.src=u;var f=d.getElementsByTagName(s)[0];f.parentNode.insertBefore(j,f);}(window,document,"script","https://bzrcdn.openai.com/sdk/oaiq.min.js");oaiq("init",{pixelId:"FSp642dhgNjrbx37b1BUvk"});})(window);</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Book a Hyperbaric Chamber Rental in Utah | Purebaric</title>
 <meta name="description" content="Confirm your chamber and rental length, share your details, and request delivery. No charge to submit, we confirm availability and delivery to your ZIP.">
@@ -141,6 +142,7 @@ body.biz.bookmode .slider-block{display:block!important}
 }
 </style>
   <script src="/pb-metrics.js"></script>
+  <script src="/pb-oai.js"></script>
   <script src="/pb-personalize.js" defer></script>
 </head><body>
 <!-- bf2026: Black Friday 2026 banner. Hidden unless the script below turns it on, and the script stops turning it on at 12:00 am Mountain time on Saturday, Nov 28. Remove this block after the promo. -->
@@ -701,13 +703,14 @@ document.getElementById('waitlistBtn').addEventListener('click',function(){
   var awData=new URLSearchParams({name:name,phone:phone,zip:z,email:email,source:'book_page'});
   if(window.appendPurebaricLeadSource)window.appendPurebaricLeadSource(awData,{name:name,email:email});
   fetch('/api/area-waitlist',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:awData.toString()})
-   .then(function(resp){return resp.json().catch(function(){return {};});})
+   .then(function(resp){var ok=resp.ok;return resp.json().catch(function(){return {};}).then(function(j){if(j&&typeof j==='object')j._httpOk=ok;return j;});})
    .then(function(j){
      _waitlistJoining=false;btn.disabled=false;btn.innerHTML=orig;
      if(j&&j.ok){
        res.className='result ok';
        res.textContent=j.message||"You're on the list. We'll reach out if we're able to deliver to your area.";
        document.getElementById('reserveSection').classList.add('submitted','hide-steps');
+       if(j._httpOk!==false)window.trackPurebaricOai?.('lead_created');
        pbTrack('waitlist_join',pbFunnel({source:'book_page',in_area:false}));
        pbMeta('Subscribe',{content_category:'waitlist'});
        window.scrollTo({top:0,behavior:'smooth'});
@@ -775,7 +778,7 @@ document.getElementById('resForm').addEventListener('submit',async function(e){
   var dateVal=window.BOOKMODE?document.getElementById('bookDate').value:document.getElementById('cdate').value;
   if(dateVal&&!dateFired){dateFired=true;pbTrack('select_delivery_date',pbFunnel({rental_type:document.getElementById('rentalType').value||'residential'}));}
   fetch('/api/booking-submit',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:data.toString()})
-   .then(function(r){return r.json().catch(function(){return {};});})
+   .then(function(r){var ok=r.ok;return r.json().catch(function(){return {};}).then(function(j){if(j&&typeof j==='object')j._httpOk=ok;return j;});})
    .then(function(j){
      _submitting=false;btn.disabled=false;btn.innerHTML=orig;
      if(j&&j.outOfArea){
@@ -792,6 +795,8 @@ document.getElementById('resForm').addEventListener('submit',async function(e){
        document.getElementById('dcal').scrollIntoView({block:'center',behavior:'smooth'});
      }else if(j&&(j.success||j.ok)){
        if(window.PBBookFunnel)window.PBBookFunnel.markSubmitted(); // submitted — no abandon event on pagehide
+       // ChatGPT Ads pixel: the request was accepted (2xx + success). One event, no lead_created double count.
+       if(j._httpOk!==false)window.trackPurebaricOai?.('appointment_scheduled');
        // The backend records the canonical booking_request_submit event once,
        // after accepting the request, using this visitor's anonymous GA context.
        // A completed request is the real Lead: Meta Lead with value/currency and
