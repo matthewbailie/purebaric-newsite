@@ -10,8 +10,9 @@ const html = fs.readFileSync(path.join(__dirname, "..", "privacy.html"), "utf8")
 const text = html.replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").replace(/\s+/g, " ");
 
 test("privacy.html keeps the live GPC/DNT line, the Meta bullet and the remarketing disclosure", () => {
-  assert.ok(text.includes("We honor Global Privacy Control and Do Not Track. If your browser sends either signal, or you turn off analytics on this device, Google Analytics and the Meta (Facebook) pixel don't load at all."));
+  assert.ok(text.includes("We honor Global Privacy Control and Do Not Track. If your browser sends either signal, or you turn off analytics on this device, Google Analytics, the Meta (Facebook) pixel, and the OpenAI (ChatGPT ads) pixel don't load at all."));
   assert.ok(text.includes("Meta (Facebook), through its pixel"));
+  assert.ok(text.includes("OpenAI (ChatGPT ads), through its pixel, unless you opt out, so we can measure whether our ChatGPT ads led to a request. It doesn't receive your name, email, phone, address, ZIP, city, or the contents of your messages."));
   assert.ok(text.includes("We may use the Meta pixel to show our own ads again, on Facebook and Instagram, to people who've visited our site."));
   assert.ok(!/does not enable personalized advertising or remarketing/i.test(text));
 });

@@ -333,6 +333,16 @@ test("the analytics gate and the /privacy opt-out are untouched: pb-metrics.js, 
 });
 
 // ───────── CSP ─────────
+
+test("privacy.html carries Demand Gen's signed OpenAI (ChatGPT ads) wording verbatim", () => {
+  const p = read("privacy.html");
+  const li = '      <li><strong>OpenAI (ChatGPT ads)</strong>, through its pixel, unless you opt out, so we can measure whether our ChatGPT ads led to a request. It doesn\'t receive your name, email, phone, address, ZIP, city, or the contents of your messages.</li>';
+  const para = '    <p>We honor Global Privacy Control and Do Not Track. If your browser sends either signal, or you turn off analytics on this device, Google Analytics, the Meta (Facebook) pixel, and the OpenAI (ChatGPT ads) pixel don\'t load at all.</p>';
+  assert.equal((p.split(li).length - 1), 1, "signed OpenAI list item once");
+  assert.equal((p.split(para).length - 1), 1, "signed GPC/DNT sentence once");
+  assert.ok(!p.includes("Google Analytics and the Meta (Facebook) pixel don't load at all."), "old gate sentence is gone");
+});
+
 test("CSP: the site sets none today; if one is ever added it must allow the pixel hosts", () => {
   const toml = read("netlify.toml");
   const headersFile = fs.existsSync(path.join(ROOT, "_headers")) ? read("_headers") : "";
