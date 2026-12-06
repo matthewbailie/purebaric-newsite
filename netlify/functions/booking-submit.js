@@ -233,7 +233,7 @@ exports.handler = async (event) => {
       booked = { bookingMode: "book", chamberStyle: style, months, endDate: check.endDate };
     }
 
-    // Black Friday 2026 applies by itself to every booking made before the cut-off; the note lands in the booking notes.
+    // Expired promos (Black Friday 2026 ended Nov 27) stay off; activePromo() is null after the cut-off.
     const promo = activePromo();
     const bookingFields = {
       firstName, lastName, email,

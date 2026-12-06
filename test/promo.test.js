@@ -25,42 +25,26 @@ test("booking note: home gets $200 off, business also gets the fee waived, and i
   assert.equal(withPromoNote("  notes  ", null, "residential"), "notes");
 });
 
-test("the pages that still read PB_BF carry the self-expiring banner with the same cut-off as the server; admin does not", () => {
+test("no public HTML page carries a Black Friday banner; admin still labels past promo bookings", () => {
   const pages = fs.readdirSync(root).filter((f) => f.endsWith(".html"));
-  const end = new Date(BLACK_FRIDAY_2026.endsAt);
-  const clientCutoff = `Date.UTC(${end.getUTCFullYear()},${end.getUTCMonth()},${end.getUTCDate()},${end.getUTCHours()})`;
   for (const f of pages) {
     const s = read(f);
-    if (f === "admin.html") { assert.ok(!s.includes("bfBanner"), "admin has no banner"); continue; }
-    // The booking confirmation page has no banner: a customer who just booked should not be sent back to /book.
-    if (f === "thank-you.html") { assert.ok(!s.includes("bfBanner"), "thank-you has no banner"); continue; }
-    // Since 2026-11-30 the expired banner is removed everywhere except the pages whose booking or price
-    // logic still reads PB_BF (left for a separate cleanup); see test/bf2026-cleanup.test.js.
-    if (!["book.html", "pricing.html", "business.html"].includes(f)) { assert.ok(!s.includes("bfBanner"), f + " has no banner"); continue; }
-    assert.equal((s.match(/id="bfBanner"/g) || []).length, 1, f + " has one banner");
-    assert.ok(s.includes(clientCutoff), f + " uses the server cut-off");
-    assert.ok(s.includes('<div id="bfBanner" style="display:none;'), f + " banner is off unless the script turns it on");
-    assert.ok(s.includes('ends Friday, Nov 27. <a href="/book'), f + " banner names the end date and links to booking");
+    assert.ok(!s.includes("bfBanner"), f + " has no banner");
+    if (f === "admin.html") continue;
+    assert.ok(!s.includes("Black Friday"), f + " has no offer copy");
+    assert.ok(!s.includes("PB_BF"), f + " has no PB_BF gate");
   }
-});
-
-test("booking page shows the discount, waives the business fee, and posts the promo; server stamps it", () => {
-  const book = read("book.html");
-  assert.match(book, /id="bfRow"[^>]*><span>Black Friday: \$200 off first month<\/span><span class="amt">-\$200/);
-  assert.match(book, /id="bfFeeRow"/); assert.match(book, /fee waived/);
-  assert.match(book, /data\.set\('promo','black-friday-2026'\)/);
-  const submit = read("netlify/functions/booking-submit.js");
-  assert.match(submit, /withPromoNote\(body\.reason \|\| body\.notes, promo, rentalType\)/);
-  assert.match(submit, /promo: promo \? promo\.id : ""/);
   assert.match(read("admin.html"), /b\.promo === 'black-friday-2026'/);
 });
 
-test("promo copy: no em dashes, the end date is always stated", () => {
-  for (const f of ["book.html", "pricing.html", "business.html"]) {
-    const s = read(f);
-    // the text each "Black Friday" sits in, cut at tag or string boundaries
-    const bits = [...s.matchAll(/Black Friday/g)].map((m) => s.slice(Math.max(0, m.index - 20), m.index + 160).split(/[<>']/).find((t) => t.includes("Black Friday")) || "");
-    assert.ok(bits.length > 0, f);
-    for (const b of bits) assert.ok(!b.includes("—"), f + ": no em dash in " + b.slice(0, 60));
-  }
+test("booking page no longer shows or posts the expired discount; the server still consults activePromo (now off)", () => {
+  const book = read("book.html");
+  assert.doesNotMatch(book, /id="bfRow"/);
+  assert.doesNotMatch(book, /id="bfFeeRow"/);
+  assert.doesNotMatch(book, /data\.set\('promo','black-friday-2026'\)/);
+  const submit = read("netlify/functions/booking-submit.js");
+  assert.match(submit, /withPromoNote\(body\.reason \|\| body\.notes, promo, rentalType\)/);
+  assert.match(submit, /promo: promo \? promo\.id : ""/);
+  assert.equal(activePromo(), null);
+  assert.match(read("admin.html"), /b\.promo === 'black-friday-2026'/);
 });
