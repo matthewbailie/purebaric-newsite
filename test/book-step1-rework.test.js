@@ -37,16 +37,16 @@ test("progress labels and signed button strings are used exactly", () => {
   assert.doesNotMatch(book, /Last step/);
 });
 
-test("Black Friday does not change the step-1 or final button text", () => {
+test("step-1 and final button text stay 'Save and continue →' / 'Request reservation →', with no promo swap", () => {
   const script = book.slice(book.lastIndexOf("<script>") + 8, book.lastIndexOf("</script>"));
   assert.doesNotMatch(script, /leadBtn\)\.textContent/);
   assert.match(script, /submitBtn'\)\.textContent='Request reservation →'/);
   assert.doesNotMatch(script, /Book chamber/);
   assert.doesNotMatch(script, /Continue →/);
-  // Existing BF lines stay, gated by bf-only / PB_BF, and the cutoff is untouched.
-  assert.match(book, /window\.PB_BF=Date\.now\(\)<Date\.UTC\(2026,10,28,7\)/);
-  assert.match(book, /class="bf-only">Secure your \$200 off</);
-  assert.match(book, /id="s1sub"><span class="bf-only"> Book by Friday, Nov 27 to save \$200 on your first month\.<\/span>/);
+  assert.match(book, /id="leadBtn">Save and continue →</);
+  assert.match(book, /<h2 style="font-size:22px">Start your booking<\/h2>/);
+  assert.doesNotMatch(book, /Secure your \$200 off/);
+  assert.doesNotMatch(book, /id="s1sub"/);
 });
 
 test("N1–N7 strings are used verbatim", () => {
