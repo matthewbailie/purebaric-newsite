@@ -4,9 +4,12 @@
 // wires them up. Strings are the Product Owner's (product/leads-management/strings.md).
 // Spec: product/leads-management/spec.md v4. Privacy: nothing here touches browser storage.
 (function (root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory();
-  else root.PurebaricLeads = factory();
-})(typeof self !== 'undefined' ? self : this, function () {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./admin-utils.js'));
+  else root.PurebaricLeads = factory(root.PurebaricAdminUtils);
+})(typeof self !== 'undefined' ? self : this, function (U) {
+  // Test-exclusion Phase B strings (S1-S11) and list rule live in admin-utils.js (one source).
+  const TX = U.TEST_STRINGS;
+  const txt = U.escapeHtml;
   const TZ = 'America/Denver';
   const CHANNEL_LABEL = { messenger: 'Messenger', email: 'Email', text: 'Text', call: 'Call', marketplace: 'Marketplace', other: 'Other' };
   const CHANNEL_ORDER = ['messenger', 'email', 'text', 'call', 'marketplace', 'other'];
@@ -166,6 +169,10 @@
     if (lead.status === 'converted' && !(opts && opts.detail)) t.push(`<span class="tag tag-ok">${esc(convertedTag(lead))}</span>`);
     return `<div class="label-row">${t.join('')}</div>`;
   }
+  // "Possible test" (S1): looks like a test, still counts until he marks it (normalizeLead sets possibleTest).
+  function possibleTag(lead) {
+    return lead.possibleTest && !lead.internal ? `<div class="renter-line tx-tagline"><span class="tx-tag tx-possible">${txt(TX.possibleTag)}</span></div>` : '';
+  }
   function contactLines(lead) {
     const off = contactOff(lead);
     const parts = [];
@@ -224,7 +231,7 @@
     return `<tr data-lead-id="${id}"><td class="cell-date">${dateBlock(lead, today)}</td>`
       + `<td><a class="lead-open" href="#lead/${id}" data-lead-act="open" data-id="${id}">${esc(lead.name)}</a>`
       + (lead.type === 'business' && lead.businessName ? `<div class="biz-name">${esc(lead.businessName)}</div>` : '')
-      + tags(lead) + contactLines(lead) + `<div class="card-actions">${cardActions(lead).join('')}</div></td>`
+      + tags(lead) + possibleTag(lead) + contactLines(lead) + `<div class="card-actions">${cardActions(lead).join('')}</div></td>`
       + `<td class="cell-msg"><span class="msg-text">${esc(messageText(lead))}</span></td>`
       + `<td class="cell-source">${esc(CHANNEL_LABEL[lead.channel] || 'Other')}<div class="last-contacted">${esc(originLabel(lead))}</div></td></tr>`;
   }
@@ -233,7 +240,7 @@
     return `<article class="lead-card" data-lead-id="${id}"><a class="card-open" href="#lead/${id}" data-lead-act="open" data-id="${id}" aria-label="Open ${esc(lead.name)}">`
       + `<p class="card-date">${dateBlock(lead, today)}</p><h3 class="lead-name">${esc(lead.name)}</h3></a>`
       + (lead.type === 'business' && lead.businessName ? `<p class="biz-name">${esc(lead.businessName)}</p>` : '')
-      + tags(lead) + contactLines(lead)
+      + tags(lead) + possibleTag(lead) + contactLines(lead)
       + (messageText(lead) ? (messageText(lead).length > MSG_CLAMP
         ? `<p><span class="msg-text${expanded && expanded[lead.id] ? '' : ' clamped'}">${esc(messageText(lead))}</span> <button type="button" class="msg-more" data-lead-act="more" aria-expanded="${!!(expanded && expanded[lead.id])}">${expanded && expanded[lead.id] ? S.showLess : S.showMore}</button></p>`
         : `<p><span class="msg-text">${esc(messageText(lead))}</span></p>`) : '')
@@ -255,8 +262,9 @@
     const rank = (l) => (!l.followUpOn || l.doNotContact || l.status !== 'active' ? 2 : l.followUpOn < today ? 0 : l.followUpOn === today ? 1 : 2);
     return rows.sort((a, b) => rank(a) - rank(b) || (rank(a) === 0 ? a.followUpOn.localeCompare(b.followUpOn) : newest(a, b)));
   }
-  function visibleLeads(leads, { view = 'active', q = '', sort = 'followup', due = false, today }) {
+  function visibleLeads(leads, { view = 'active', q = '', sort = 'followup', due = false, today, showTests = false }) {
     let rows = (leads || []).filter((l) => l.status === view);
+    if (!showTests) rows = rows.filter((l) => !l.internal); // R10: test records hidden unless the toggle is on
     if (due && view === 'active') rows = rows.filter((l) => isDue(l, today));
     rows = rows.filter((l) => matchesSearch(l, q));
     return sortLeads(rows, sort, today);
@@ -278,6 +286,8 @@
       + '<button class="btn btn-primary" type="button" data-lead-act="add">Add lead</button></div>'
       + '<div class="list-tools"><div class="search-field"><label for="leadSearch">Search by name, email, phone or business</label>'
       + `<input id="leadSearch" type="search" value="${esc(st.q || '')}" autocomplete="off"></div>`
+      + (ready ? U.testToggleHtml({ shown: !!st.showTests, testCount: (st.leads || []).filter((l) => l.internal && l.status === view).length },
+        { anyTest: (st.leads || []).some((l) => l.internal), attrs: 'data-lead-act="tests"' }) : '')
       + '<div class="sort-field"><label for="leadSort">Sort by</label><select id="leadSort">'
       + [['followup', 'Follow-up'], ['first_contact', 'First contact'], ['last_contacted', 'Last contacted']].map(([k, l]) => `<option value="${k}"${(st.sort || 'followup') === k ? ' selected' : ''}>${l}</option>`).join('')
       + '</select></div></div>';
@@ -293,7 +303,7 @@
     if (st.status === 'error') {
       return html + `<div class="load-error" role="alert"><span>${S.loadError}</span><button class="btn btn-ghost btn-sm" type="button" data-lead-act="retry">${S.tryAgain}</button></div>`;
     }
-    const rows = visibleLeads(st.leads, { view, q: st.q, sort: st.sort, due: st.due, today: st.today });
+    const rows = visibleLeads(st.leads, { view, q: st.q, sort: st.sort, due: st.due, today: st.today, showTests: !!st.showTests });
     let body;
     if (!(st.leads || []).length) body = `<div class="empty-state">${S.noLeads}</div>`;
     else if (!rows.length && String(st.q || '').trim()) body = `<div class="empty-state">${S.noMatch}</div>`;
@@ -323,18 +333,24 @@
       if (lead.convertedRentalId) primary = [btn('view-rental', 'View rental', 'btn btn-primary')];
       secondary = [btn('edit', 'Edit', 'btn btn-ghost btn-edit')];
     } else {
-      primary = [btn('convert', 'Convert to booking', 'btn btn-primary btn-convert'), btn('log', 'Log contact', 'btn btn-ghost btn-log')];
+      primary = [lead.internal
+        ? `<button class="btn btn-primary btn-convert" type="button" data-lead-act="convert" data-id="${id}" disabled aria-disabled="true">Convert to booking</button>` // R11: S9 below
+        : btn('convert', 'Convert to booking', 'btn btn-primary btn-convert'), btn('log', 'Log contact', 'btn btn-ghost btn-log')];
       secondary = [btn('edit', 'Edit', 'btn btn-ghost btn-edit'),
         lead.status === 'archived' ? btn('unarchive', 'Unarchive', undefined, `Unarchive ${name}`) : btn('archive', 'Archive', undefined, `Archive ${name}`),
         lead.doNotContact ? btn('allow', 'Allow contact') : btn('dnc', 'Do not contact'),
         btn('not-real', 'Not a real lead')];
       if (lead.pastCustomer) secondary.push(btn('open-customer', 'Open customer'));
     }
+    // R9: every lead offers Mark as test, or Not a test once flagged (44px tall: .tx-btn).
+    secondary.push(lead.internal ? btn('unmark-test', txt(TX.unmarkBtn), 'btn btn-ghost btn-sm tx-btn') : btn('mark-test', txt(TX.markBtn), 'btn btn-ghost btn-sm tx-btn'));
     let head = `<div class="detail-head"><button class="btn-back" type="button" data-lead-act="close">Back to leads</button>`
       + `<h2 id="leadDetailTitle">${name} <span class="type-label type-${esc(lead.type || 'unset')}">${esc(TYPE_LABEL[lead.type] || TYPE_LABEL.unset)}</span></h2>`
       + (lead.type === 'business' && lead.businessName ? `<p class="biz-name">${esc(lead.businessName)}</p>` : '')
       + `<div class="detail-primary-actions">${primary.join('')}</div><div class="detail-secondary-actions">${secondary.join('')}</div></div>`;
     let body = '';
+    if (lead.internal) body += `<div class="tx-block" role="status">${txt(TX.convertBlock)}</div>`;
+    else if (lead.possibleTest) body += `<div class="tx-note"><span class="tx-tag tx-possible">${txt(TX.possibleTag)}</span><div>${txt(TX.possibleNote)}</div></div>`;
     if (lead.status === 'archived') body += `<div class="notice">${esc(ARCHIVE_REASON_LABEL[lead.archiveReason] ? `Archived · ${ARCHIVE_REASON_LABEL[lead.archiveReason]}` : 'Archived')}. You can still convert, edit and add notes.</div>`;
     if (lead.status === 'converted') body += `<div class="from-lead">${esc(convertedTag(lead))}${lead.convertedRentalId ? ` · <a href="#" data-lead-act="view-rental" data-id="${id}">View rental</a>` : ''}</div>`;
     if (lead.status === 'not_real') body += `<div class="dnc-banner" role="status">Not a real lead · ${esc(NOT_REAL_LABEL[lead.notRealReason] || '')}<p>Left out of lead counts. Call, text and email are off.</p></div>`;
@@ -612,7 +628,7 @@
   }
 
   return {
-    TZ, S, CHANNEL_LABEL, TYPE_LABEL, PAID_LABEL, SERVICEABLE_LABEL, ARCHIVE_REASON_LABEL, NOT_REAL_LABEL, HOW_LABEL, VIEWS, EMPTY_VIEW, NAME_ONLY,
+    TZ, S, TEST_STRINGS: TX, CHANNEL_LABEL, TYPE_LABEL, PAID_LABEL, SERVICEABLE_LABEL, ARCHIVE_REASON_LABEL, NOT_REAL_LABEL, HOW_LABEL, VIEWS, EMPTY_VIEW, NAME_ONLY,
     esc, mtDay, fmtDay, fmtStamp, fmtClock, addDays, snoozeDate, telHref,
     followUpLabel, followUpFact, lastContactedLabel, originLabel, contactOff, isDue, dueCount, counts, matchesSearch, sortLeads, visibleLeads,
     contactButtons, cardActions, renderRow, renderCard, renderLeadsPanel, renderDetail, renderNotes,

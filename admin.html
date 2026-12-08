@@ -416,6 +416,32 @@ if (location.hostname === 'localhost' || location.hostname === '127.0.0.1') { tr
   .mx-status.not_connected { background: #e6e3df; color: #6b625b; }
   .mx-prov { font-size: 0.65rem; background: #f3ead9; color: #6b4f1d; margin-left: 0.35rem; }
   @media (max-width: 760px) { .mx-row { grid-template-columns: 1fr auto; } .mx-row .mx-progress { grid-column: 1 / -1; } }
+  /* Test exclusion Phase B (product/test-exclusion/screens): Possible test tag, Show test records toggle,
+     Mark as test / Not a test (44px), S9 block, confirms and toasts. */
+  .tx-tag{display:inline-block;border-radius:999px;padding:3px 10px;font-size:0.75rem;font-weight:700;letter-spacing:0.02em;line-height:1.3;white-space:nowrap}
+  .tx-possible{background:#efe6d6;color:#5a4116;border:1px solid #c9b48f}
+  .tx-tagline{margin-top:6px}
+  .tx-toggle{display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:44px;padding:0 18px;border-radius:999px;border:1.5px solid #2b2320;background:#fffdf9;color:#2b2320;font:600 0.95rem/1.2 inherit;cursor:pointer}
+  .tx-toggle[aria-pressed="true"]{background:#2b2320;color:#f7f2ea}
+  .tx-toggle:focus-visible,.tx-btn:focus-visible{outline:2px solid var(--terracotta);outline-offset:2px}
+  .tx-toggle-row{display:flex;margin:0 0 14px;flex:0 0 100%;width:100%}
+  .tx-btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:44px;padding:0 18px;border-radius:999px;border:1.5px solid #2b2320;background:#fffdf9;color:#2b2320;font-weight:600;font-size:0.95rem;cursor:pointer}
+  .tx-btn.primary{background:#2b2320;color:#f7f2ea}
+  .lx .btn-sm.tx-btn, .btn.tx-btn{min-height:44px;padding:0 16px;font-size:0.9rem}
+  .tx-act-row{margin:0 0 12px}
+  .tx-block{margin:12px 0;padding:12px 14px;border-radius:10px;background:#f4e7df;border:1px solid #d9b8a6;color:#6b3324;font-size:0.95rem;line-height:1.45}
+  .tx-note{margin:12px 0;padding:12px 14px;border-radius:10px;background:#efe6d6;border:1px solid #c9b48f;color:#4a3512;font-size:0.95rem;line-height:1.45}
+  .tx-note .tx-tag{margin-bottom:6px}
+  .tx-confirm-back{position:fixed;inset:0;background:rgba(43,35,32,0.55);z-index:10050;display:flex;align-items:center;justify-content:center;padding:16px}
+  .tx-confirm{background:#f7f2ea;color:#2b2320;border-radius:12px;max-width:420px;width:100%;padding:22px 20px;box-shadow:0 12px 36px rgba(0,0,0,0.25)}
+  .tx-confirm h3{margin:0 0 8px;font-size:1.2rem;color:#2b2320}
+  .tx-confirm p{margin:0 0 18px;color:#2b2320;line-height:1.45}
+  .tx-confirm .row{display:flex;gap:10px;flex-wrap:wrap}
+  .tx-confirm .row .tx-btn{flex:1 1 120px}
+  .tx-empty{padding:28px 16px;text-align:center;color:#2b2320;font-size:1rem;background:#fffdf9;border:1px solid #e6dccd;border-radius:12px}
+  .tx-toast{position:fixed;left:16px;right:16px;bottom:16px;z-index:10040;display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:52px;padding:12px 16px;border-radius:10px;background:#2b2320;color:#f7f2ea;font-size:0.98rem;box-shadow:0 8px 24px rgba(0,0,0,0.25)}
+  .tx-toast.err{background:#82402f;color:#fffdf9}
+  @media (min-width:900px){.tx-toast{left:auto;right:24px;bottom:24px;min-width:340px}}
 </style>
 </head>
 <body>
@@ -842,9 +868,12 @@ if (location.hostname === 'localhost' || location.hostname === '127.0.0.1') { tr
           <option value="rejected">Rejected</option>
           <option value="converted">Converted</option>
           <option value="archived">Archived</option>
+          <option value="test-records">Test records</option>
+          <option value="possible-tests">Possible tests</option>
         </select>
         <button class="btn btn-primary btn-sm" id="emailArchivedBtn" hidden onclick="openArchivedEmail()">Email all archived</button>
       </div>
+      <div id="bookingsTestToggle"></div>
       <div class="form-card" id="archivedEmailForm" hidden>
         <h3>Email archived rental requests</h3>
         <p class="renter-line" id="archivedEmailTo" style="margin:0 0 12px;"></p>
@@ -885,6 +914,7 @@ The Purebaric team</textarea></div>
         <button class="btn btn-primary btn-sm" onclick="openAddWaitlist()">+ Add to waitlist</button>
         </div>
       </div>
+      <div id="waitlistTestToggle"></div>
       <div id="waitlistFormAnchor"></div>
       <div class="form-card" id="waitlistForm">
         <h3>New waitlist entry</h3>
@@ -1918,7 +1948,8 @@ The Purebaric team</textarea></div>
       withPanelLoading(['home', 'chambers', 'rentals'], loadMachines),
       loadContacts(),
     ]);
-    paintStats();
+    // Paint what did load; a paint error must never hide the load-error banner below.
+    try { paintStats(); } catch (e) { console.error('paintStats', e); }
     // Repaint inventory now that chambers, machines, and rentals are all loaded,
     // so derived (available/scheduled/in-use) states reflect the rentals.
     if (typeof renderChambers === 'function') renderChambers();
@@ -2602,6 +2633,72 @@ The Purebaric team</textarea></div>
     applyLayoutTo(document.getElementById('healthRow'));
   }
 
+  // ───────── Test records (test-exclusion Phase B: R9, R10, R11; strings in admin-utils TEST_STRINGS) ─────────
+  const _showTests = { bookings: false, waitlist: false };
+  let _txSheet = null; // the booking / waitlist sheet that is open: { kind, id }
+  function anyTestRecord() {
+    const AU = window.PurebaricAdminUtils;
+    return (_bookings || []).some(r => AU.isStoredInternalLead(r)) || (_waitlist || []).some(r => AU.isStoredInternalLead(r)) || (_leads || []).some(l => l.internal);
+  }
+  function txToast(msg, isErr = false) {
+    document.querySelectorAll('.tx-toast').forEach(t => t.remove());
+    const t = document.createElement('div');
+    t.className = 'tx-toast' + (isErr ? ' err' : '');
+    t.setAttribute('role', 'status');
+    t.innerHTML = `<span>${escape(msg)}</span>`;
+    document.body.appendChild(t);
+    setTimeout(() => t.remove(), 3200);
+  }
+  // S5 / S6 confirm. Resolves true for the first button, false for Cancel, Escape or a tap outside.
+  function txConfirm(c) {
+    return new Promise((resolve) => {
+      const back = document.createElement('div');
+      back.className = 'tx-confirm-back';
+      back.innerHTML = `<div class="tx-confirm" role="alertdialog" aria-modal="true" aria-labelledby="txc-t" aria-describedby="txc-b"><h3 id="txc-t">${escape(c.title)}</h3><p id="txc-b">${escape(c.body)}</p>`
+        + `<div class="row"><button type="button" class="tx-btn primary" data-tx-confirm="ok">${escape(c.ok)}</button><button type="button" class="tx-btn" data-tx-confirm="cancel">${escape(c.cancel)}</button></div></div>`;
+      const done = (v) => { back.remove(); document.removeEventListener('keydown', onKey, true); resolve(v); };
+      const onKey = (e) => { if (e.key === 'Escape') { e.stopPropagation(); done(false); } };
+      back.addEventListener('click', (e) => { const b = e.target.closest('[data-tx-confirm]'); if (b) done(b.dataset.txConfirm === 'ok'); else if (e.target === back) done(false); });
+      document.addEventListener('keydown', onKey, true);
+      document.body.appendChild(back);
+      back.querySelector('[data-tx-confirm="ok"]').focus();
+    });
+  }
+  // R9: Mark as test / Not a test on a request, waitlist entry or lead.
+  async function txMark(kind, id, on) {
+    const S = window.PurebaricAdminUtils.TEST_STRINGS;
+    if (!(await txConfirm(on ? S.markConfirm : S.countConfirm))) return;
+    try {
+      await api(`/api/admin/${kind}/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ internal: on }) });
+    } catch (err) {
+      if (err.status === 401) { showSessionExpired(); return; }
+      txToast(S.toastFailed, true); return;
+    }
+    txToast(on ? S.toastMarked : S.toastCounting);
+    if (kind === 'contacts') {
+      await loadContacts();
+      if (_leadSheet && _leadSheet.id === id) openLead(id);
+    } else {
+      try { await (kind === 'bookings' ? loadBookings() : loadWaitlist()); } catch (e) { /* the list keeps its last good copy */ }
+      if (_txSheet && _txSheet.kind === kind && _txSheet.id === id && document.getElementById('modalBackdrop').classList.contains('open')) {
+        kind === 'bookings' ? viewBookingDetails(id) : viewWaitlistDetails(id);
+      }
+    }
+    try { paintStats(); } catch (e) { /* Home repaints on the next load */ }
+  }
+  document.addEventListener('click', (e) => {
+    const tg = e.target.closest('[data-tx-toggle]');
+    if (tg) {
+      const k = tg.dataset.txToggle;
+      const sel = k === 'bookings' && document.getElementById('bookingStatusFilter');
+      if (sel && (sel.value === window.PurebaricAdminUtils.TEST_FILTER)) { sel.value = ''; _showTests.bookings = false; loadBookings().catch(err => toast(err.message, true)); return; }
+      _showTests[k] = !_showTests[k];
+      return k === 'bookings' ? renderBookings() : renderWaitlist();
+    }
+    const act = e.target.closest('#modalBody [data-tx-act]');
+    if (act && _txSheet) txMark(_txSheet.kind, _txSheet.id, act.dataset.txAct === 'mark');
+  });
+
   // Modal helpers
   function openModal(title, bodyHtml) {
     document.getElementById('modalTitle').textContent = title;
@@ -2628,7 +2725,7 @@ The Purebaric team</textarea></div>
   // lookup data entirely.
   async function loadChambers() {
     const data = await api(`/api/admin/chambers?includeArchived=true`);
-    _chambers = data.chambers;
+    _chambers = listFrom(data, 'chambers');
     renderChambers();
     populateChamberSelect();
   }
@@ -3171,7 +3268,7 @@ The Purebaric team</textarea></div>
     // Always the full list: the calendar, dashboard and customer views all read _rentals. The
     // Active / Completed filter and the search only change what the Rentals list shows.
     const data = await api('/api/admin/rentals');
-    _rentals = data.rentals;
+    _rentals = listFrom(data, 'rentals');
     renderRentals();
   }
   // Active = running or confirmed and upcoming.
@@ -3560,7 +3657,7 @@ The Purebaric team</textarea></div>
 
   // Custom fetch wrapper that surfaces 409 conflict details for rental save
   // S9 (test-exclusion spec), the server's 409 test_record message.
-  const TEST_RECORD_MESSAGE = "This is marked as a test, so it can't become a rental. Tap Not a test first if it's real.";
+  const TEST_RECORD_MESSAGE = window.PurebaricAdminUtils.TEST_STRINGS.convertBlock; // S9 (= server 409 message)
   async function postRentalWithConflictHandling(path, method, payload) {
     const user = window.netlifyIdentity.currentUser();
     const headers = { 'Content-Type': 'application/json' };
@@ -4379,7 +4476,7 @@ The Purebaric team</textarea></div>
     const status = document.getElementById('waitlistStatusFilter').value;
     const qs = status && status !== 'discount' ? `?status=${status}` : '';
     const data = await api(`/api/admin/waitlist${qs}`);
-    _waitlist = data.waitlist;
+    _waitlist = listFrom(data, 'waitlist');
     renderWaitlist();
   }
   document.getElementById('waitlistStatusFilter').addEventListener('change', loadWaitlist);
@@ -4399,7 +4496,10 @@ The Purebaric team</textarea></div>
     const totalQueued = queue.total;
     const wq = document.getElementById('waitlistSearch').value;
     const discountOnly = document.getElementById('waitlistStatusFilter').value === 'discount';
-    const shownWaitlist = _waitlist.filter(w => (!discountOnly || w.wantsDiscount) && window.PurebaricAdminUtils.matchesSearch(wq, [w.name, w.email, w.phone]));
+    // R10: test records hidden unless "Show test records" is on; the toggle counts them.
+    const wtv = window.PurebaricAdminUtils.testListView(_waitlist, { show: _showTests.waitlist });
+    document.getElementById('waitlistTestToggle').innerHTML = window.PurebaricAdminUtils.testToggleHtml(wtv, { anyTest: anyTestRecord(), attrs: 'data-tx-toggle="waitlist"' });
+    const shownWaitlist = wtv.rows.filter(w => (!discountOnly || w.wantsDiscount) && window.PurebaricAdminUtils.matchesSearch(wq, [w.name, w.email, w.phone]));
     if (!shownWaitlist.length) {
       list.innerHTML = `<div class="empty-state">${discountOnly ? 'Nobody is flagged as requesting a discount yet.' : 'No waitlist entries match that search.'}</div>`;
       return;
@@ -4414,7 +4514,7 @@ The Purebaric team</textarea></div>
       return `
       <tr data-id="${escape(w.id)}">
         <td>${escape(created)}</td>
-        <td><strong>${escape(w.name)}</strong>${w.rentalType === 'business' ? ` <span class="pill" style="background:#2b2320;color:#f3ead9;font-size:0.65rem;">Business${w.businessName ? ' · ' + escape(w.businessName) : ''}</span>` : ''}${w.wantsDiscount ? ` <span class="pill pill-discount">Requesting discount${w.discountPrice ? ' · $' + Number(w.discountPrice).toLocaleString('en-US') + '/mo' : ''}</span>` : ''}${w.category === 'out-of-area' ? ' <span class="pill pill-out-of-area">Out-of-area</span>' : ''}${w.internal ? ' <span class="pill" style="background:#e6dccd;color:#2b2320;font-size:0.65rem;">Internal / TEST</span>' : ''}${leadSourceSummary(w) ? `<div class="renter-line">Source: ${escape(leadSourceSummary(w))}</div>` : ''}<div class="renter-line">${escape(w.email)}${w.phone ? ' · ' + escape(w.phone) : ''}${w.zip ? ' · ' + escape(w.zip) : ''}</div></td>
+        <td><strong>${escape(w.name)}</strong>${w.rentalType === 'business' ? ` <span class="pill" style="background:#2b2320;color:#f3ead9;font-size:0.65rem;">Business${w.businessName ? ' · ' + escape(w.businessName) : ''}</span>` : ''}${w.wantsDiscount ? ` <span class="pill pill-discount">Requesting discount${w.discountPrice ? ' · $' + Number(w.discountPrice).toLocaleString('en-US') + '/mo' : ''}</span>` : ''}${w.category === 'out-of-area' ? ' <span class="pill pill-out-of-area">Out-of-area</span>' : ''}${w.internal ? ' <span class="pill" style="background:#e6dccd;color:#2b2320;font-size:0.65rem;">Internal / TEST</span>' : ''}${leadSourceSummary(w) ? `<div class="renter-line">Source: ${escape(leadSourceSummary(w))}</div>` : ''}<div class="renter-line">${escape(w.email)}${w.phone ? ' · ' + escape(w.phone) : ''}${w.zip ? ' · ' + escape(w.zip) : ''}</div>${window.PurebaricAdminUtils.possibleTagHtml(w)}</td>
         <td>${escape(fmtDate(w.preferredStartDate) || 'any')}<div class="renter-line">${escape((w.reason || '').slice(0, 80))}</div>${notesPreview}</td>
         <td><span class="pill pill-${w.status}">${w.status}</span>${holdNote}${positionNote}</td>
         <td>
@@ -4472,6 +4572,7 @@ The Purebaric team</textarea></div>
     const w = _waitlist.find(x => x.id === id);
     if (!w) return;
     const body = `
+      ${window.PurebaricAdminUtils.testDetailHtml(w)}
       <div class="modal-row"><strong>Contact</strong><div>${escape(w.name)}<br>${escape(w.email || ', ')}<br>${escape(w.phone || ', ')}</div></div>
       <div class="modal-row"><strong>Discount</strong><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;"><label class="da-check" style="display:inline-flex;min-height:34px;"><input type="checkbox" id="waitlistDiscountEdit"${w.wantsDiscount ? ' checked' : ''}><span>Requesting a discount</span></label>
         <label class="renter-line" style="display:inline-flex;align-items:center;gap:6px;">Requested $<input type="number" id="waitlistDiscountPriceEdit" min="1" step="1" value="${w.discountPrice ? Number(w.discountPrice) : ''}" placeholder="450" style="width:90px;padding:6px 8px;border:1px solid var(--line,#e6dccd);border-radius:8px;"> a month</label></div></div>
@@ -4489,11 +4590,12 @@ The Purebaric team</textarea></div>
       </div>
       <div class="modal-actions">
         <button class="btn btn-primary btn-sm" onclick='saveWaitlistNotes(${JSON.stringify(w.id)})'>Save</button>
-        ${w.status !== 'converted' && w.status !== 'expired' ? `<button class="btn btn-primary btn-sm" onclick='convertWaitlistToRental(${JSON.stringify(w.id)})'>Convert → rental</button>` : ''}
+        ${w.status !== 'converted' && w.status !== 'expired' ? `<button class="btn btn-primary btn-sm" onclick='convertWaitlistToRental(${JSON.stringify(w.id)})'${window.PurebaricAdminUtils.convertDisabledAttr(w)}>Convert → rental</button>` : ''}
         ${w.email ? `<a href="mailto:${escape(w.email)}" class="btn btn-ghost btn-sm">Email</a>` : ''}
         ${w.phone ? `<a href="tel:${escape(w.phone)}" class="btn btn-ghost btn-sm">Call</a>` : ''}
       </div>
     `;
+    _txSheet = { kind: 'waitlist', id: w.id };
     openModal(`Waitlist, ${w.name}`, body);
   }
 
@@ -4512,6 +4614,7 @@ The Purebaric team</textarea></div>
   function convertWaitlistToRental(id) {
     const w = _waitlist.find(x => x.id === id);
     if (!w) return;
+    if (window.PurebaricAdminUtils.isStoredInternalLead(w)) { toast(TEST_RECORD_MESSAGE, true); return; }
     closeModal();
     const start = w.preferredStartDate || new Date().toISOString().slice(0, 10);
     document.querySelector('.tab-btn[data-tab="rentals"]').click();
@@ -4572,11 +4675,20 @@ The Purebaric team</textarea></div>
   // ─── Bookings ───
   async function loadBookings() {
     const status = document.getElementById('bookingStatusFilter').value;
-    const special = window.PurebaricAdminUtils.UNFINISHED_STEP1_FILTER;
-    const qs = (status && status !== special) ? `?status=${status}` : '';
+    const AU = window.PurebaricAdminUtils;
+    // Portal-only views (unfinished step-1, Test records, Possible tests) read the full list.
+    const special = [AU.UNFINISHED_STEP1_FILTER, AU.TEST_FILTER, AU.POSSIBLE_FILTER];
+    const qs = (status && !special.includes(status)) ? `?status=${status}` : '';
     const data = await api(`/api/admin/bookings${qs}`);
-    _bookings = data.bookings;
+    _bookings = listFrom(data, 'bookings');
     renderBookings();
+  }
+  // A list response without its array is a failed load: keep the last good list and let loadAll show
+  // "Some data couldn't load (…) … Retry" instead of crashing later on undefined (test-exclusion PO note 1).
+  function listFrom(data, key) {
+    const list = data && data[key];
+    if (Array.isArray(list)) return list;
+    const err = new Error('unexpected response'); err.status = 0; throw err;
   }
   document.getElementById('bookingStatusFilter').addEventListener('change', loadBookings);
 
@@ -4586,15 +4698,22 @@ The Purebaric team</textarea></div>
     // a rental (or rejected, or archived) it's resolved and drops out of the list,
     // unless the owner explicitly filters to that status.
     const filter = document.getElementById('bookingStatusFilter').value;
-    const unfinishedFilter = window.PurebaricAdminUtils.UNFINISHED_STEP1_FILTER;
+    const AU = window.PurebaricAdminUtils;
+    const unfinishedFilter = AU.UNFINISHED_STEP1_FILTER;
+    const testFilter = filter === AU.TEST_FILTER || filter === AU.POSSIBLE_FILTER;
     const unfinished = filter === unfinishedFilter
-      ? window.PurebaricAdminUtils.unfinishedStep1Leads(_bookings || [])
+      ? AU.unfinishedStep1Leads(_bookings || [])
       : null;
-    const visible = unfinished
+    // R10: test records stay out of the list unless "Show test records" is on (or Test records is picked).
+    if (unfinished && !_showTests.bookings) unfinished.hiddenInternal = unfinished.internal.splice(0);
+    const statusRows = unfinished
       ? unfinished.real.concat(unfinished.internal)
-      : filter
-        ? _bookings
-        : _bookings.filter(b => b.status !== 'converted' && b.status !== 'rejected' && b.status !== 'archived');
+      : (filter && !testFilter)
+        ? (_bookings || [])
+        : testFilter ? (_bookings || []) : (_bookings || []).filter(b => b.status !== 'converted' && b.status !== 'rejected' && b.status !== 'archived');
+    const tv = AU.testListView(unfinished ? statusRows.concat(unfinished.hiddenInternal || []) : statusRows, { show: _showTests.bookings, filter });
+    const visible = unfinished ? statusRows : tv.rows;
+    document.getElementById('bookingsTestToggle').innerHTML = AU.testToggleHtml(tv, { anyTest: anyTestRecord(), attrs: 'data-tx-toggle="bookings"' });
     // The bulk-email button only makes sense on the archived view; hide it on the unfinished view too.
     const emailBtn = document.getElementById('emailArchivedBtn');
     if (emailBtn) {
@@ -4617,6 +4736,7 @@ The Purebaric team</textarea></div>
         unfinishedSummary.textContent = '';
       }
     }
+    if (!visible.length && tv.empty) { list.innerHTML = `<div class="tx-empty">${escape(tv.empty)}</div>`; return; }
     if (!visible.length) {
       list.innerHTML = `<div class="empty-state">${unfinished
         ? 'No unfinished step-1 leads older than 24 hours.'
@@ -4664,6 +4784,7 @@ The Purebaric team</textarea></div>
           ${leadBadge}
           ${window.PurebaricAdminUtils.isStoredInternalLead(b) ? `<div class="renter-line"><span style="display:inline-block;background:#e6dccd;color:#2b2320;font-size:0.68rem;font-weight:700;text-transform:uppercase;letter-spacing:0.04em;padding:2px 8px;border-radius:999px;">Internal / TEST · not a real lead</span></div>` : ''}
           ${leadSourceSummary(b) ? `<div class="renter-line">Source: ${escape(leadSourceSummary(b))}</div>` : ''}
+          ${window.PurebaricAdminUtils.possibleTagHtml(b)}
           ${routingBadge}
           ${archivedLine}
           ${emailedLine}
@@ -4767,6 +4888,7 @@ The Purebaric team</textarea></div>
       autoRoutingHtml = `<div class="modal-row"><strong>Auto-routing</strong><div style="color:#6b5326;"><strong>📩 Added to waitlist</strong>customer was emailed about it. ${linkText}</div></div>`;
     }
     const body = `
+      ${window.PurebaricAdminUtils.testDetailHtml(b)}
       ${autoRoutingHtml}
       <div class="modal-row"><strong>Rental type</strong><div>${b.rentalType === 'business' ? `Business${b.businessName ? ' · ' + escape(b.businessName) : ''} <span class="renter-line">(from the For Businesses page)</span>` : 'Residential (home)'}</div></div>
       <div class="modal-row"><strong>Contact</strong><div>${escape(fullName)}<br>${escape(b.email)}<br>${escape(b.phone || ', ')}</div></div>
@@ -4786,11 +4908,12 @@ The Purebaric team</textarea></div>
       </div>
       <div class="modal-actions">
         <button class="btn btn-primary btn-sm" onclick='saveBookingNotes(${JSON.stringify(b.id)})'>Save notes</button>
-        ${b.status !== 'converted' && b.status !== 'rejected' && b.status !== 'archived' ? `<button class="btn btn-primary btn-sm" onclick='convertBookingToRental(${JSON.stringify(b.id)})'>Convert → rental</button>` : ''}
+        ${b.status !== 'converted' && b.status !== 'rejected' && b.status !== 'archived' ? `<button class="btn btn-primary btn-sm" onclick='convertBookingToRental(${JSON.stringify(b.id)})'${window.PurebaricAdminUtils.convertDisabledAttr(b)}>Convert → rental</button>` : ''}
         <a href="mailto:${escape(b.email)}" class="btn btn-ghost btn-sm">Email renter</a>
         ${b.phone ? `<a href="tel:${escape(b.phone)}" class="btn btn-ghost btn-sm">Call</a>` : ''}
       </div>
     `;
+    _txSheet = { kind: 'bookings', id: b.id };
     openModal(`Booking, ${fullName}`, body);
   }
 
@@ -4807,6 +4930,7 @@ The Purebaric team</textarea></div>
   function convertBookingToRental(id) {
     const b = _bookings.find(x => x.id === id);
     if (!b) return;
+    if (window.PurebaricAdminUtils.isStoredInternalLead(b)) { toast(TEST_RECORD_MESSAGE, true); return; }
     closeModal();
     // Heuristic: derive endDate from rentalLength
     const start = b.startDate || new Date().toISOString().slice(0, 10);
@@ -5164,6 +5288,7 @@ The Purebaric team</textarea></div>
   async function convertLead(id) {
     const lead = leadById(id) || (_leadSheet && _leadSheet.lead);
     if (!lead) return;
+    if (lead.internal) { txToast(TEST_RECORD_MESSAGE, true); return; } // R11
     if (LX.needsContact(lead)) {
       _leadSheet = { kind: 'needs', id, lead, values: { phone: '', email: '' } };
       return leadDrawerPaint();
@@ -5310,6 +5435,9 @@ The Purebaric team</textarea></div>
       case 'dnc': return setDoNotContact(id, true);
       case 'allow': return setDoNotContact(id, false);
       case 'convert': return convertLead(id);
+      case 'tests': _leadsUi.showTests = !_leadsUi.showTests; return renderContacts();
+      case 'mark-test': return txMark('contacts', id, true);
+      case 'unmark-test': return txMark('contacts', id, false);
       case 'add-note': return addLeadNote();
       case 'edit-note': _leadSheet.editingNoteId = el.dataset.note; _leadSheet.editDraft = null; _leadSheet.editError = null; return leadDrawerPaint();
       case 'cancel-note': _leadSheet.editingNoteId = null; return leadDrawerPaint();
@@ -5364,7 +5492,7 @@ The Purebaric team</textarea></div>
     const status = document.getElementById('reviewStatusFilter').value;
     const qs = status ? `?status=${status}` : '';
     const data = await api(`/api/admin/reviews${qs}`);
-    _reviews = data.reviews;
+    _reviews = listFrom(data, 'reviews');
     renderReviews();
   }
   document.getElementById('reviewStatusFilter').addEventListener('change', loadReviews);

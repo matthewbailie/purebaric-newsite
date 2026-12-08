@@ -10,6 +10,7 @@
 const storage = require("./_lib/storage");
 const { requireAuth } = require("./_lib/admin");
 const L = require("./_lib/leads");
+const IL = require("./_lib/internal-lead");
 
 function json(statusCode, body) {
   return { statusCode, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" }, body: JSON.stringify(body) };
@@ -134,6 +135,12 @@ exports.handler = async (event, context) => {
     if (method === "PATCH" && !action) {
       const body = parseJson(event);
       if (!body) return json(400, { error: "invalid_json" });
+      if (typeof body.internal === "boolean") { // R9 Mark as test / Not a test
+        const next = { ...row, ...IL.adminMarkPatch(body.internal, new Date(nowMs).toISOString()), updatedAt: new Date(nowMs).toISOString() };
+        await storage.putContactRecord(next);
+        await history(id, body.internal ? "Marked as test" : "Marked not a test", by);
+        return json(200, { lead: L.normalizeLead(next) });
+      }
       if ("doNotContact" in body) {
         const on = body.doNotContact === true;
         const next = { ...row, doNotContact: on, updatedAt: new Date(nowMs).toISOString() };

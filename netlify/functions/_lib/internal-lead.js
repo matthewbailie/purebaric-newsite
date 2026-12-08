@@ -104,9 +104,16 @@ function isPossibleTest(rec = {}) {
 const TEST_RECORD_MESSAGE = "This is marked as a test, so it can't become a rental. Tap Not a test first if it's real.";
 const TEST_RECORD_ERROR = { error: "test_record", message: TEST_RECORD_MESSAGE };
 
+// R9: Matthew's own Mark as test / Not a test. Only a real boolean changes anything; the source is
+// "admin" either way, so a Not a test row never shows "Possible test" again and no later submit undoes it.
+function adminMarkPatch(value, nowIso = new Date().toISOString()) {
+  if (typeof value !== "boolean") return null;
+  return { internal: value, internalSource: "admin", internalMarkedAt: nowIso };
+}
+
 module.exports = {
   TEST_RECORD_MESSAGE, TEST_RECORD_ERROR,
   PROD_HOSTS, TEST_RULE_RELEASE_AT, INTERNAL_SOURCES,
   isOwnerEmail, legacyInternalMatch, isInternalLead, requestHost, isNonProductionHost, internalFields,
-  isStoredInternalLead, isPossibleTest,
+  isStoredInternalLead, isPossibleTest, adminMarkPatch,
 };

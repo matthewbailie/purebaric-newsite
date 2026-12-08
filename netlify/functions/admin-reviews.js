@@ -1,5 +1,6 @@
 const { listReviews, updateReview, nowIso } = require("./_lib/storage");
 const { requireAuth, parseBody, parsePathSegments, json } = require("./_lib/admin");
+const { adminMarkPatch } = require("./_lib/internal-lead");
 
 exports.handler = async (event, context) => {
   const authErr = await requireAuth(event, context);
@@ -31,6 +32,7 @@ exports.handler = async (event, context) => {
       if (typeof body.city === "string") patch.city = body.city.trim().slice(0, 60);
       const stars = parseInt(body.stars, 10);
       if (stars >= 1 && stars <= 5) patch.stars = stars;
+      Object.assign(patch, adminMarkPatch(body.internal)); // R9 Mark as test / Not a test
       const updated = await updateReview(id, patch);
       if (!updated) return json(404, { error: "not_found" });
       return json(200, { review: updated });

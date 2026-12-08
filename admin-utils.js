@@ -198,6 +198,59 @@
     return { positions: new Map(order.map((w, i) => [w.id, i + 1])), total: order.length };
   }
 
+  // ───────── Phase B: see, mark and undo test records (spec R9, R10, R11; strings S1-S11) ─────────
+  // One source for every admin string; admin.html and admin-leads.js read this object.
+  const TEST_STRINGS = {
+    possibleTag: 'Possible test', // S1
+    possibleNote: 'The name or email looks like a test. It still counts until you mark it.', // S2
+    markBtn: 'Mark as test', // S3
+    unmarkBtn: 'Not a test', // S4
+    markConfirm: { title: 'Mark as test?', body: 'It will be left out of every count. You can undo this.', ok: 'Mark as test', cancel: 'Cancel' }, // S5
+    countConfirm: { title: 'Count this one?', body: 'It will count in your leads, requests and goals again.', ok: 'Count it', cancel: 'Cancel' }, // S6
+    show: (n) => `Show test records (${n})`, hide: 'Hide test records', // S7
+    empty: 'No test records.', // S8
+    convertBlock: "This is marked as a test, so it can't become a rental. Tap Not a test first if it's real.", // S9
+    filterTests: 'Test records', filterPossible: 'Possible tests', // S10
+    toastMarked: 'Marked as test.', toastCounting: 'Counting again.', toastFailed: "Couldn't save that. Try again.", // S11
+  };
+  const TEST_FILTER = 'test-records';
+  const POSSIBLE_FILTER = 'possible-tests';
+  // A row that looks like a test but still counts (never a flagged row).
+  function isPossibleTestRow(r) { return !isStoredInternalLead(r) && isPossibleTest(r); }
+  // R10: flagged rows are hidden unless the toggle is on; the Bookings status filter can pick them.
+  // Returns the rows to list, how many flagged rows the toggle counts, and whether tests are shown.
+  function testListView(rows, { show = false, filter = '' } = {}) {
+    const all = rows || [];
+    const tests = all.filter((r) => isStoredInternalLead(r));
+    if (filter === TEST_FILTER) return { rows: tests, testCount: tests.length, shown: true, empty: tests.length ? '' : TEST_STRINGS.empty };
+    if (filter === POSSIBLE_FILTER) return { rows: all.filter(isPossibleTestRow), testCount: tests.length, shown: false, empty: '' };
+    return { rows: show ? all : all.filter(notTest), testCount: tests.length, shown: !!show, empty: '' };
+  }
+  // "Show test records (N)" / "Hide test records". Shows (0) only after a first test exists (anyTest).
+  function testToggleHtml(view, { anyTest = false, attrs = '' } = {}) {
+    const v = view || {};
+    if (!v.shown && !v.testCount && !anyTest) return '';
+    return `<div class="tx-toggle-row"><button type="button" class="tx-toggle" aria-pressed="${v.shown ? 'true' : 'false'}"${attrs ? ' ' + attrs : ''}>${escapeHtml(v.shown ? TEST_STRINGS.hide : TEST_STRINGS.show(v.testCount || 0))}</button></div>`;
+  }
+  function possibleTagHtml(r) {
+    return isPossibleTestRow(r) ? `<div class="renter-line tx-tagline"><span class="tx-tag tx-possible">${escapeHtml(TEST_STRINGS.possibleTag)}</span></div>` : '';
+  }
+  // Top of the booking / waitlist detail sheet: Not a test + S9 on a test record; S2 + Mark as test on a
+  // possible test; Mark as test on any other record.
+  function testDetailHtml(r) {
+    const S = TEST_STRINGS;
+    if (isStoredInternalLead(r)) {
+      return `<div class="tx-detail"><div class="tx-act-row"><button type="button" class="tx-btn" data-tx-act="unmark">${escapeHtml(S.unmarkBtn)}</button></div>`
+        + `<div class="tx-block" role="status">${escapeHtml(S.convertBlock)}</div></div>`;
+    }
+    const note = isPossibleTestRow(r) ? `<div class="tx-note"><span class="tx-tag tx-possible">${escapeHtml(S.possibleTag)}</span><div>${escapeHtml(S.possibleNote)}</div></div>` : '';
+    return `<div class="tx-detail">${note}<div class="tx-act-row"><button type="button" class="tx-btn" data-tx-act="mark">${escapeHtml(S.markBtn)}</button></div></div>`;
+  }
+  // Convert → rental on a test record: disabled, same look as the screens.
+  function convertDisabledAttr(r) {
+    return isStoredInternalLead(r) ? ' disabled aria-disabled="true" style="opacity:0.45;cursor:not-allowed;"' : '';
+  }
+
   const UNFINISHED_STEP1_FILTER = "unfinished-step1";
   const UNFINISHED_STEP1_LABEL = "Unfinished step-1 leads > 24h";
   const COMPLETED_REQUEST_STATUSES = new Set(["new", "contacted", "approved", "converted"]);
@@ -239,5 +292,5 @@
     return { real, internal, count: real.length };
   }
 
-  return { matchesSearch, orderByKeys, customerKey, findCustomerFor, escapeHtml, formatContactSubmitted, formatContactList, contactMailtoHref, contactTelHref, isInternalLead, isStoredInternalLead, isPossibleTest, isOwnerEmail, legacyInternalMatch, homeCounts, waitlistQueue, TEST_RULE_RELEASE_AT, unfinishedStep1Leads, UNFINISHED_STEP1_FILTER, UNFINISHED_STEP1_LABEL };
+  return { matchesSearch, orderByKeys, customerKey, findCustomerFor, escapeHtml, formatContactSubmitted, formatContactList, contactMailtoHref, contactTelHref, isInternalLead, isStoredInternalLead, isPossibleTest, isOwnerEmail, legacyInternalMatch, homeCounts, waitlistQueue, TEST_RULE_RELEASE_AT, TEST_STRINGS, TEST_FILTER, POSSIBLE_FILTER, isPossibleTestRow, testListView, testToggleHtml, possibleTagHtml, testDetailHtml, convertDisabledAttr, unfinishedStep1Leads, UNFINISHED_STEP1_FILTER, UNFINISHED_STEP1_LABEL };
 });

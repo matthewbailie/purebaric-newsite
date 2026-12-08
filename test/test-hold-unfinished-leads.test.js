@@ -189,8 +189,9 @@ test("admin portal wires the unfinished filter, hides archived email on that vie
   assert.match(adminHtml, /\$\{unfinished\.count\} unfinished step-1 leads/);
   assert.match(adminHtml, /Internal \/ TEST — not in the partial-lead count/);
   assert.match(adminHtml, /No unfinished step-1 leads older than 24 hours\./);
-  assert.match(adminHtml, /const special = window\.PurebaricAdminUtils\.UNFINISHED_STEP1_FILTER;/);
-  assert.match(adminHtml, /status && status !== special/);
+  // Test-exclusion R10 adds Test records / Possible tests to the portal-only views.
+  assert.match(adminHtml, /const special = \[AU\.UNFINISHED_STEP1_FILTER, AU\.TEST_FILTER, AU\.POSSIBLE_FILTER\];/);
+  assert.match(adminHtml, /status && !special\.includes\(status\)/);
   assert.match(adminHtml, /emailBtn\.hidden = filter !== 'archived'/);
   assert.match(adminHtml, /unfinishedStep1Leads\(_bookings \|\| \[\]\)/);
   assert.match(adminHtml, /PurebaricAdminUtils\.homeCounts\(/, "test-exclusion R7: Home counts read the one rule");

@@ -57,7 +57,18 @@ function parseBody(event) {
 
 // A step-1 lead converted (or re-submitted) keeps its earlier attribution and
 // answers when the later submission did not carry them, and stays internal once flagged.
+// Matthew's own Mark as test / Not a test (internalSource "admin") is never undone by a later submit
+// unless that submit is itself a test run.
 function keepAttribution(existing, fields) {
+  const adminChoice = existing.internalSource === "admin" && !fields.internal;
+  if (adminChoice) {
+    return {
+      ...keepAttribution({ ...existing, internalSource: "" }, fields),
+      internal: existing.internal === true,
+      internalSource: "admin",
+      ...(existing.internalMarkedAt ? { internalMarkedAt: existing.internalMarkedAt } : {}),
+    };
+  }
   return {
     ...fields,
     leadSource: fields.leadSource || existing.leadSource || null,
@@ -457,3 +468,4 @@ exports.handler = async (event) => {
     };
   }
 };
+exports.keepAttribution = keepAttribution;

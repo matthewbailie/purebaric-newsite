@@ -1375,7 +1375,7 @@ test("T6c: a name-only edit on Riley, who has his own rental request, saves", as
 test("T-QA1: history and tag strings from the Product Owner's rulings", async () => {
   assert.match(fs.readFileSync(path.join(ROOT, "admin-leads.js"), "utf8"), /Test or internal/);
   assert.doesNotMatch(fs.readFileSync(path.join(ROOT, "admin-leads.js"), "utf8"), /Internal \/ TEST/);
-  assert.match(LX.renderLeadsPanel({ status: "ready", leads: [L.normalizeLead(raw({ id: "i1", name: "Test Person", internal: true }))], view: "active", today: today() }), /Test or internal/);
+  assert.match(LX.renderLeadsPanel({ status: "ready", leads: [L.normalizeLead(raw({ id: "i1", name: "Test Person", internal: true }))], view: "active", today: today(), showTests: true }), /Test or internal/); // test-exclusion R10: shown behind the toggle
   const ctx = setup({ contacts: [raw({ id: "h1", name: "Hist Person", email: "hist.person@example.com", phone: "801-555-0150", status: "not_real", notRealReason: "spam" }), raw({ id: "h2", name: "Dated Person", phone: "801-555-0151", followUpOn: dayOff(3) })] });
   await ctx.c("PATCH", `${BASE}/h1`, { doNotContact: true });
   await ctx.c("PATCH", `${BASE}/h1`, { doNotContact: false });

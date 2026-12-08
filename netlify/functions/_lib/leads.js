@@ -3,7 +3,7 @@
 // contact-form rows written before this change are read through normalizeLead() and never rewritten
 // on a read (R3: list reads never write). History stores field names, never values (R6).
 const crypto = require("crypto");
-const { isStoredInternalLead } = require("./internal-lead");
+const { isStoredInternalLead, isPossibleTest } = require("./internal-lead");
 
 const TZ = "America/Denver";
 // Rows saved before the Leads release have no followUpOn. Only those that arrived on or after this literal day
@@ -138,6 +138,8 @@ function normalizeLead(row) {
     topic: String(row.topic || ""),
     sourcePage: String(landing || ""),
     internal: isStoredInternalLead(row),
+    // "Possible test" tag (test-exclusion R6/R10): looks like a test, still counts until he marks it.
+    possibleTest: !isStoredInternalLead(row) && isPossibleTest(row),
     createdAt,
     firstContactAt,
     status,
