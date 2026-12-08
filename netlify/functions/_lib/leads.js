@@ -479,9 +479,10 @@ function isDue(lead, today) {
 function dueCount(leads, today) {
   return (leads || []).filter((l) => isDue(l, today)).length;
 }
+// View counts leave out test records (test-exclusion R7); `internal` is isStoredInternalLead (normalizeLead).
 function viewCounts(leads) {
   const c = { active: 0, archived: 0, converted: 0, not_real: 0 };
-  for (const l of leads || []) if (c[l.status] != null) c[l.status]++;
+  for (const l of leads || []) if (c[l.status] != null && !l.internal) c[l.status]++;
   return c;
 }
 function matchesSearch(lead, q) {

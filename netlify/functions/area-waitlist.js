@@ -46,7 +46,7 @@ exports.handler = async (event) => {
       zip,
       reason: (body.source || "").trim() === "book_page" ? "Area waitlist via /book" : "Area waitlist via homepage ZIP checker",
       // First-touch attribution and the internal/TEST flag.
-      ...leadSourceFields(body, { name, email: (body.email || "").trim() }),
+      ...leadSourceFields(body, { name, email: (body.email || "").trim() }, event),
     });
 
     let adminEmailResult = null;

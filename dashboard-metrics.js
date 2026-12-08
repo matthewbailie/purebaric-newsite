@@ -32,12 +32,21 @@
 //    week it happened, instead of only at the month's end. The monthly
 //    table below the chart still shows peak subscribers per month.
 //  - Average price = MRR / counting rentals (per chamber, not per customer).
+//  - Request to rental leaves out test records (test-exclusion R7): the same
+//    isStoredInternalLead rule as every other portal count (admin-utils.js).
 (function (root, factory) {
-  const api = factory();
+  const api = factory(root);
   if (typeof module === 'object' && module.exports) module.exports = api;
   if (root) root.PurebaricMetrics = api;
-})(typeof window !== 'undefined' ? window : globalThis, function () {
+})(typeof window !== 'undefined' ? window : globalThis, function (root) {
   'use strict';
+
+  // The one test-record rule, read at call time (admin-utils.js loads first in admin.html).
+  function isTestRecord(rec) {
+    let utils = root && root.PurebaricAdminUtils;
+    if (!utils && typeof require === 'function') { try { utils = require('./admin-utils.js'); } catch (e) { utils = null; } }
+    return !!(utils && utils.isStoredInternalLead(rec));
+  }
 
   const WEEKS_PER_MONTH = 52 / 12;
   const DAYS_PER_MONTH = 30.44;
@@ -312,7 +321,7 @@
     const avgTerm = avgTermMonths(counted);
 
     const since = addDays(today, -90);
-    const recent = bookings.filter((b) => !b.outOfArea && day10(b.createdAt) >= since);
+    const recent = bookings.filter((b) => !b.outOfArea && !isTestRecord(b) && day10(b.createdAt) >= since);
     const converted = recent.filter((b) => b.status === 'converted').length;
 
     return {

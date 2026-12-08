@@ -65,6 +65,7 @@ function keepAttribution(existing, fields) {
     customerType: fields.customerType || existing.customerType || "",
     useCase: fields.useCase || existing.useCase || "",
     internal: !!(fields.internal || existing.internal),
+    internalSource: fields.internal ? (fields.internalSource || "") : (existing.internal ? (existing.internalSource || "") : ""),
   };
 }
 
@@ -117,7 +118,7 @@ exports.handler = async (event) => {
         rentalType: step1RentalType,
         // First-touch attribution, "how did you hear about us", customer type,
         // and the internal/TEST flag (excluded from real leads and analytics).
-        ...leadSourceFields(body, { firstName, lastName, email }),
+        ...leadSourceFields(body, { firstName, lastName, email }, event),
         businessName: step1RentalType === "business" ? cleanBusinessName(body.business_name) : "",
         phone: (body.phone || body.customer_phone || "").trim(),
         zip,
@@ -255,7 +256,7 @@ exports.handler = async (event) => {
       consentTerms: bool(body["consent-terms"]),
       outOfArea,
       gclid: cleanGclid(body.gclid),
-      ...leadSourceFields(body, { firstName, lastName, email }),
+      ...leadSourceFields(body, { firstName, lastName, email }, event),
       analytics: {
         consentGranted: analyticsConsent,
         clientId: cleanClientId(body.analytics_client_id),
@@ -364,6 +365,9 @@ exports.handler = async (event) => {
           reason: booking.reason || "",
           preferredStartDate: booking.startDate || "",
           adminNotes: `Auto-added from booking ${booking.id}. Rental length: ${booking.rentalLength || ", "}.`,
+          // A test booking's waitlist row is a test too (test-exclusion R4).
+          internal: !!booking.internal,
+          internalSource: booking.internal ? (booking.internalSource || "") : "",
         });
         routing.autoNotified = "waitlist";
         routing.linkedWaitlistId = waitlistEntry.id;

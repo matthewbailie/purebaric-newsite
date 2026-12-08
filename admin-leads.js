@@ -263,7 +263,7 @@
   }
   function counts(leads) {
     const c = { active: 0, archived: 0, converted: 0, not_real: 0 };
-    (leads || []).forEach((l) => { if (c[l.status] != null) c[l.status]++; });
+    (leads || []).forEach((l) => { if (c[l.status] != null && !l.internal) c[l.status]++; }); // test records never count (R7)
     return c;
   }
   // state: { status: 'loading'|'error'|'ready', leads, view, q, sort, due, today, updatedAt }

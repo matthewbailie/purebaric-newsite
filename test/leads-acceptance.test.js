@@ -1289,9 +1289,10 @@ test("T17e: a row named 'Test Person' or with the owner's email and no internal 
   const res = await ctx.c("GET", BASE);
   assert.equal(res.body.due, 2, "only the real sender and the explicit internal:false row");
   // The same rule the weekly count uses.
-  const { isInternalLead } = require("../netlify/functions/_lib/internal-lead");
-  assert.equal(isInternalLead({ name: rows[0].name, email: rows[0].email }), true);
-  assert.equal(isInternalLead({ name: rows[1].name, email: rows[1].email }), true);
+  // Test-exclusion R6: these rows predate the release, so the stored-row rule keeps today's result.
+  const { isStoredInternalLead } = require("../netlify/functions/_lib/internal-lead");
+  assert.equal(isStoredInternalLead(rows[0]), true);
+  assert.equal(isStoredInternalLead(rows[1]), true);
 });
 
 test("T17g: a stored contact named 'Test Person' with internal:false is included in the Home due count and the weekly real-lead count (constellation, campaign-leads, admin-metrics); the same name with no flag or internal:true is excluded from both", async () => {

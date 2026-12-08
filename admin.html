@@ -703,6 +703,8 @@ if (location.hostname === 'localhost' || location.hostname === '127.0.0.1') { tr
         <form id="rentalFormEl" onsubmit="return submitRental(event)">
           <input type="hidden" name="id">
           <input type="hidden" name="sourceBookingId">
+          <!-- Test-exclusion R11: the waitlist entry a rental is made from (text+hidden so form.reset() clears it). -->
+          <input type="text" name="sourceWaitlistId" hidden tabindex="-1" autocomplete="off">
           <!-- Leads convert (R10): text+hidden so form.reset() clears it. -->
           <input type="text" name="sourceLeadId" hidden tabindex="-1" autocomplete="off">
           <div class="lx" id="rentalLeadBanner" hidden></div>
@@ -1715,6 +1717,9 @@ The Purebaric team</textarea></div>
       const form = card.querySelector('form');
       form.reset();
       form.querySelector('input[name="id"]').value = '';
+      // A hidden input keeps its value through reset(); clear the convert source too (test-exclusion R11).
+      const srcBooking = form.querySelector('input[name="sourceBookingId"]');
+      if (srcBooking) srcBooking.value = '';
       const title = card.querySelector('h3');
       title.textContent = title.textContent.replace(/^Edit /, '');
       if (!title.textContent.startsWith('New')) title.textContent = 'New ' + title.textContent.toLowerCase();
@@ -2389,9 +2394,11 @@ The Purebaric team</textarea></div>
     const freeChambers = _chambers.filter(c => c.status === 'active' && !committedC.has(c.id)).length;
     const freeMachines = (_machines || []).filter(m => m.status === 'active' && !committedM.has(m.id)).length;
     const available = Math.min(freeChambers, freeMachines); // bookable = free chamber AND free machine
-    const queued = _waitlist.filter(w => w.status === 'queued' || w.status === 'hold').length;
-    const newBookings = _bookings.filter(b => b.status === 'new' || b.status === 'lead').length;
-    const pendingReviews = (_reviews || []).filter(r => r.status === 'pending').length;
+    // Test-exclusion R7: every Home count reads one rule (admin-utils homeCounts → isStoredInternalLead).
+    const home = window.PurebaricAdminUtils.homeCounts({ bookings: _bookings || [], waitlist: _waitlist || [], reviews: _reviews || [], today });
+    const queued = home.queued;
+    const newBookings = home.newBookings;
+    const pendingReviews = home.pendingReviews;
     // State of each chamber today: in use (an active rental covers today), available (active, nothing booked),
     // scheduled (booked for a later start), maintenance. Archived chambers are not counted.
     const inUseC = new Set(_rentals.filter(r => r.status === 'active' && r.startDate <= today && r.endDate >= today).map(r => r.chamberId));
@@ -2401,7 +2408,7 @@ The Purebaric team</textarea></div>
     const maintTxt = maint.length ? `${maint.length} in maintenance${maint.some(c => c.maintenanceUntil) ? ' (back ' + maint.filter(c => c.maintenanceUntil).map(c => fmtDate(c.maintenanceUntil)).join(', ') + ')' : ''}` : 'none in maintenance';
     document.getElementById('statActiveSub').textContent = maintTxt;
     const bookMode = _deliveryCfg && _deliveryCfg.mode === 'book';
-    const scheduled = (_bookings || []).filter(b => b.bookingMode === 'book' && ['new', 'contacted', 'approved'].includes(b.status) && (b.startDate || '') >= today && !window.PurebaricAdminUtils.isStoredInternalLead(b)).length;
+    const scheduled = home.scheduled;
     const schedWrap = document.getElementById('statScheduledWrap');
     if (schedWrap) { schedWrap.hidden = !bookMode; document.getElementById('statScheduled').textContent = scheduled; }
     document.getElementById('statAvailable').textContent = available;
@@ -3552,6 +3559,8 @@ The Purebaric team</textarea></div>
   }
 
   // Custom fetch wrapper that surfaces 409 conflict details for rental save
+  // S9 (test-exclusion spec), the server's 409 test_record message.
+  const TEST_RECORD_MESSAGE = "This is marked as a test, so it can't become a rental. Tap Not a test first if it's real.";
   async function postRentalWithConflictHandling(path, method, payload) {
     const user = window.netlifyIdentity.currentUser();
     const headers = { 'Content-Type': 'application/json' };
@@ -3564,6 +3573,8 @@ The Purebaric team</textarea></div>
       }
       throw new Error('cancelled');
     }
+    // R11: a test-flagged request, waitlist entry or lead: the server's plain message (S9).
+    if (resp.status === 409 && json.error === 'test_record') throw new Error(json.message || json.error);
     if (!resp.ok) throw new Error(json.error || `HTTP ${resp.status}`);
     return json;
   }
@@ -3592,11 +3603,13 @@ The Purebaric team</textarea></div>
     }
     try {
       if (data.id) {
-        const { id, sourceBookingId, ...patch } = data;
+        const { id, sourceBookingId, sourceWaitlistId, ...patch } = data;
         await postRentalWithConflictHandling(`/api/admin/rentals/${id}`, 'PATCH', patch);
         toast('Rental updated');
       } else {
-        const { id, sourceBookingId, ...createData } = data;
+        // The convert source ids go to the server too, so a test-flagged source is refused before any rental exists (R11).
+        const { id, ...createData } = data;
+        const sourceBookingId = data.sourceBookingId;
         const created = await postRentalWithConflictHandling('/api/admin/rentals', 'POST', createData);
         if (sourceBookingId && created.rental?.id) {
           const converted = await api(`/api/admin/bookings/${sourceBookingId}`, {
@@ -3624,7 +3637,8 @@ The Purebaric team</textarea></div>
       await loadAll();
     } catch (err) {
       // Leads convert: plain words, entries kept (the form stays open).
-      if (err.message !== 'cancelled') toast(data.sourceLeadId && !data.id ? LX.S.convertSaveFailed : err.message, true);
+      if (err.message === TEST_RECORD_MESSAGE) toast(err.message, true);
+      else if (err.message !== 'cancelled') toast(data.sourceLeadId && !data.id ? LX.S.convertSaveFailed : err.message, true);
     }
     return false;
   }
@@ -4379,9 +4393,10 @@ The Purebaric team</textarea></div>
       return;
     }
     // Position-in-queue for queued entries only
-    const queuedOrder = _waitlist.filter(w => w.status === 'queued').sort((a,b) => a.createdAt.localeCompare(b.createdAt));
-    const positionMap = new Map(queuedOrder.map((w, i) => [w.id, i + 1]));
-    const totalQueued = queuedOrder.length;
+    // Test-exclusion R7: test rows never take a place in the queue.
+    const queue = window.PurebaricAdminUtils.waitlistQueue(_waitlist);
+    const positionMap = queue.positions;
+    const totalQueued = queue.total;
     const wq = document.getElementById('waitlistSearch').value;
     const discountOnly = document.getElementById('waitlistStatusFilter').value === 'discount';
     const shownWaitlist = _waitlist.filter(w => (!discountOnly || w.wantsDiscount) && window.PurebaricAdminUtils.matchesSearch(wq, [w.name, w.email, w.phone]));
@@ -4394,7 +4409,7 @@ The Purebaric team</textarea></div>
       const holdNote = w.status === 'hold' && w.holdExpiresAt
         ? `<div class="renter-line">Hold expires ${new Date(w.holdExpiresAt).toLocaleString('en-US', { dateStyle: 'short', timeStyle: 'short' })}</div>`
         : '';
-      const positionNote = w.status === 'queued' ? `<div class="renter-line">#${positionMap.get(w.id)} of ${totalQueued}</div>` : '';
+      const positionNote = w.status === 'queued' && positionMap.has(w.id) ? `<div class="renter-line">#${positionMap.get(w.id)} of ${totalQueued}</div>` : '';
       const notesPreview = w.adminNotes ? `<div class="renter-line" style="color:var(--terracotta);">📝 ${escape(w.adminNotes.slice(0, 60))}${w.adminNotes.length > 60 ? '…' : ''}</div>` : '';
       return `
       <tr data-id="${escape(w.id)}">
@@ -4509,6 +4524,7 @@ The Purebaric team</textarea></div>
       'renter-name': w.name, 'renter-email': w.email, 'renter-phone': w.phone,
       'renter-zip': w.zip,
       paymentStatus: 'unpaid', paidAmount: 0,
+      sourceWaitlistId: id,
       notes: `Converted from waitlist ${id}. Reason: ${w.reason || ', '}`,
     });
     onRateTypeChange();

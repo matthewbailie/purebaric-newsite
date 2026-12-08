@@ -146,25 +146,20 @@ test("service_area_check params include in_area as a boolean for both ZIP outcom
   assert.doesNotMatch(bookHtml, /zip_result/);
 });
 
-test("opening /book?pbtest=1 flags the session and every event carries test_traffic=1", () => {
-  const store = storage();
-  const win = makeWin({ search: "?pbtest=1", store });
-  api.noteTestTraffic(win);
-  assert.equal(api.isTestTraffic(win), true);
+test("a /book?pbtest=1 session adds no test_traffic param: test runs are stopped by the one gate in pb-metrics.js", () => {
+  // Test-exclusion R1/R2: the module keeps no copy of the test-run rule; PBMetrics.isBlocked() covers it.
+  assert.equal(api.noteTestTraffic, undefined);
+  assert.equal(api.isTestTraffic, undefined);
+  const win = makeWin({ search: "?pbtest=1" });
   const start = api.maybeStart(win, field({ name: "first-name", id: "cfn", form: "leadForm" }));
-  assert.equal(start.test_traffic, 1);
-  const save = api.step1Save(win, true);
-  assert.equal(save.test_traffic, 1);
-  const abandon = api.maybeAbandon(win, { getElementById() { return { value: "" }; } });
-  assert.equal(abandon.test_traffic, 1);
-  for (const ev of win.events) assert.equal(ev.params.test_traffic, 1);
-
-  // flag persists for later events in the same session even without the query string
-  const later = makeWin({ search: "", store });
-  later.trackPurebaricEvent = function (name, params) { later.events.push({ name, params: { ...params } }); };
-  const decorated = api.decorate(later, { foo: 1 });
-  assert.equal(decorated.test_traffic, 1);
-  assert.equal(decorated.foo, 1);
+  assert.equal(start.test_traffic, undefined);
+  for (const ev of win.events) assert.equal(ev.params.test_traffic, undefined);
+  const decorated = api.decorate(win, { foo: 1 });
+  assert.deepEqual(decorated, { foo: 1 });
+  // When the real gate says blocked (as it does for a test run), nothing fires.
+  const blocked = makeWin({ search: "?pbtest=1", blocked: true });
+  assert.equal(api.maybeStart(blocked, field({ name: "first-name", id: "cfn", form: "leadForm" })), null);
+  assert.equal(blocked.events.length, 0);
 });
 
 test("nothing fires under GPC / DNT / opt-out (PBMetrics.isBlocked)", () => {

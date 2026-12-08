@@ -88,7 +88,7 @@ function gaFetch({ dims = Object.values(G.CUSTOM), fail = null } = {}) {
     if (fail) return { ok: false, status: 403, json: async () => ({ error: { message: fail } }) };
     const body = JSON.parse(opts.body);
     const key = Object.entries(G.okrRequests({ from: body.dateRanges[0].startDate, to: body.dateRanges[0].endDate, paidCampaigns: ["30d_home_v1"], has: HAS, adsCost: true }))
-      .find(([, b]) => JSON.stringify(b) === JSON.stringify(body));
+      .find(([, b]) => JSON.stringify(require("../netlify/functions/_lib/ga-traffic").withTestExclusion(b)) === JSON.stringify(body));
     return ok(key ? FULL[key[0]] : { rows: [] });
   };
   return { fn, calls };

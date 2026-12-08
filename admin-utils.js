@@ -134,33 +134,68 @@
   }
 
 
-  // Mirrors isInternalLead() in netlify/functions/_lib/lead-source.js (tests keep them equal).
+  // Mirrors netlify/functions/_lib/internal-lead.js (test/test-exclusion.test.js keeps them equal).
   // Used only to classify already-stored rows in memory; nothing is written back.
-  const OWNER_EMAILS = ["matthewbailie@gmail.com"];
-  function isInternalLead({ name = "", firstName = "", lastName = "", email = "", flag = "" } = {}) {
-    if (String(flag) === "1") return true;
+  // Write path: the explicit flag or the owner's own Gmail. A name/email containing "test" is not
+  // flagged (test-exclusion R5); it can only be a "Possible test" (isPossibleTest).
+  const TEST_RULE_RELEASE_AT = "2026-12-08T07:00:00.000Z";
+  function isOwnerEmail(email) {
+    const e = String(email || "").trim().toLowerCase();
+    if (!e) return false;
+    const [local = "", domain = ""] = e.split("@");
+    return domain === "gmail.com" && local.split("+")[0].replace(/\./g, "") === "matthewbailie";
+  }
+  function legacyInternalMatch({ name = "", firstName = "", lastName = "", email = "" } = {}) {
     const fullName = [name, firstName, lastName].filter(Boolean).join(" ");
     if (/\btest\b/i.test(fullName)) return true;
     const e = String(email || "").trim().toLowerCase();
     if (!e) return false;
-    const [local, domain] = e.split("@");
-    if (domain === "gmail.com" && local.split("+")[0].replace(/\./g, "") === "matthewbailie") return true;
-    if (OWNER_EMAILS.includes(e)) return true;
-    return /(^|[._+\-])test([._+\-]|\d|$)/.test(local || "");
+    if (isOwnerEmail(e)) return true;
+    const local = e.split("@")[0] || "";
+    return /(^|[._+\-])test([._+\-]|\d|$)/.test(local);
+  }
+  function isInternalLead({ email = "", flag = "" } = {}) {
+    if (String(flag) === "1") return true;
+    return isOwnerEmail(email);
+  }
+  function legacyOf(r) {
+    return legacyInternalMatch({ name: r.name || "", firstName: r.firstName || "", lastName: r.lastName || "", email: r.email || "" });
   }
 
-  // Prefer the stored `internal` flag. If it is missing (pre-flag rows), apply
-  // isInternalLead() to the stored name and email in memory only.
-  function isStoredInternalLead(rec) {
+  // The one counting rule (R6): an explicit stored flag wins; a row with no flag saved before the
+  // release keeps the old name/email result (no number moves on deploy day); after it, no flag = real.
+  function isStoredInternalLead(rec, opts) {
     const r = rec || {};
     if (r.internal === true) return true;
     if (r.internal === false) return false;
-    return isInternalLead({
-      name: r.name || "",
-      firstName: r.firstName || "",
-      lastName: r.lastName || "",
-      email: r.email || "",
-    });
+    const releaseAt = (opts && opts.releaseAt) || TEST_RULE_RELEASE_AT;
+    const t = Date.parse(r.createdAt || r.firstContactAt || r.at || "");
+    if (!Number.isFinite(t) || t < Date.parse(releaseAt)) return legacyOf(r);
+    return false;
+  }
+  // "Possible test" tag: never changes a count.
+  function isPossibleTest(rec) {
+    const r = rec || {};
+    if (r.internalSource === "admin") return false;
+    return legacyOf(r);
+  }
+  const notTest = (r) => !isStoredInternalLead(r);
+
+  // Home cards (R7): every count reads isStoredInternalLead. Scheduled = book-mode requests with a future date.
+  function homeCounts({ bookings = [], waitlist = [], reviews = [], today = "" } = {}) {
+    const b = (bookings || []).filter(notTest);
+    return {
+      queued: (waitlist || []).filter((w) => notTest(w) && (w.status === "queued" || w.status === "hold")).length,
+      newBookings: b.filter((x) => x.status === "new" || x.status === "lead").length,
+      pendingReviews: (reviews || []).filter((r) => notTest(r) && r.status === "pending").length,
+      scheduled: b.filter((x) => x.bookingMode === "book" && ["new", "contacted", "approved"].includes(x.status) && (x.startDate || "") >= today).length,
+    };
+  }
+  // Waitlist queue position (R7): test rows never take a place in line.
+  function waitlistQueue(waitlist) {
+    const order = (waitlist || []).filter((w) => w && w.status === "queued" && notTest(w))
+      .sort((a, b) => String(a.createdAt || "").localeCompare(String(b.createdAt || "")));
+    return { positions: new Map(order.map((w, i) => [w.id, i + 1])), total: order.length };
   }
 
   const UNFINISHED_STEP1_FILTER = "unfinished-step1";
@@ -204,5 +239,5 @@
     return { real, internal, count: real.length };
   }
 
-  return { matchesSearch, orderByKeys, customerKey, findCustomerFor, escapeHtml, formatContactSubmitted, formatContactList, contactMailtoHref, contactTelHref, isInternalLead, isStoredInternalLead, unfinishedStep1Leads, UNFINISHED_STEP1_FILTER, UNFINISHED_STEP1_LABEL };
+  return { matchesSearch, orderByKeys, customerKey, findCustomerFor, escapeHtml, formatContactSubmitted, formatContactList, contactMailtoHref, contactTelHref, isInternalLead, isStoredInternalLead, isPossibleTest, isOwnerEmail, legacyInternalMatch, homeCounts, waitlistQueue, TEST_RULE_RELEASE_AT, unfinishedStep1Leads, UNFINISHED_STEP1_FILTER, UNFINISHED_STEP1_LABEL };
 });

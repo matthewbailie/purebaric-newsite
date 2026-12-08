@@ -1,9 +1,11 @@
 /* ChatGPT Ads (OpenAI) measurement pixel: event helper.
  *
  * The SDK itself is loaded by the inline snippet at the top of <head> on every public page
- * (never /admin). That snippet applies the same privacy gate as /pb-metrics.js: with GPC, DNT or
- * the /privacy opt-out it loads nothing, and window.oaiq is a no-op stub, so every call below
- * is harmless.
+ * (never /admin). That snippet applies the same gate as /pb-metrics.js: with GPC, DNT, the
+ * /privacy opt-out, or on a test run (?pbtest=1, ?internal=1 / pb_internal, a non-production
+ * host) it loads nothing, and window.oaiq is a no-op stub, so every call below is harmless.
+ * This helper also refuses to measure whenever PBMetrics.isBlocked() is true, which covers a
+ * session switched off mid-page by the owner's own email (test-exclusion R2, R3).
  *
  * Only two events are sent, each once, only after the server confirmed success:
  *   lead_created           a contact, waitlist or out-of-area waitlist form was accepted
@@ -38,6 +40,8 @@
   window.trackPurebaricOai = function (name) {
     try {
       if (optedOutNow || !EVENTS[name] || typeof window.oaiq !== 'function') return;
+      var m = window.PBMetrics;
+      if (m && typeof m.isBlocked === 'function' && m.isBlocked()) return;
       window.oaiq('measure', name, { type: 'customer_action' }, { event_id: eventId() });
     } catch (e) {}
   };

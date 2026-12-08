@@ -93,7 +93,7 @@ function normalizePromoEmail(email) {
   const e = String(email || "").trim().toLowerCase();
   return PROMO_EMAIL_RE.test(e) && e.length <= 254 ? e : "";
 }
-async function addPromoSubscriber({ email, name, phone, source } = {}) {
+async function addPromoSubscriber({ email, name, phone, source, internal, internalSource } = {}) {
   const id = normalizePromoEmail(email);
   if (!id) return null;
   // Leads "Do not contact" (R13) writes a suppression; a suppressed email is never (re)subscribed.
@@ -108,6 +108,15 @@ async function addPromoSubscriber({ email, name, phone, source } = {}) {
     createdAt: existing?.createdAt || now,
     updatedAt: now,
   };
+  // Test-run marker (test-exclusion R4). An existing subscriber keeps their stored flag, so a test
+  // that reuses a real person's email never hides them.
+  if (existing && typeof existing.internal === "boolean") {
+    rec.internal = existing.internal;
+    if (existing.internalSource) rec.internalSource = existing.internalSource;
+  } else if (typeof internal === "boolean") {
+    rec.internal = internal;
+    rec.internalSource = internal ? String(internalSource || "") : "";
+  }
   return putOne(STORES.promoList, rec);
 }
 async function listPromoSubscribers() {
@@ -732,6 +741,9 @@ async function createReview(data) {
     status: "pending",
     createdAt: nowIso(),
     publishedAt: null,
+    // Test-run marker (test-exclusion R4); a review from a test run never counts.
+    internal: data.internal === true,
+    internalSource: data.internal === true ? String(data.internalSource || "") : "",
   };
   return putOne(STORES.reviews, r);
 }

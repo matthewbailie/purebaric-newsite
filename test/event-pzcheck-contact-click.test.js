@@ -158,7 +158,7 @@ test("pz_check: GPC, DNT, opt-out and internal=1 each send 0", () => {
   }
 });
 
-test("pz_check adds test_traffic: 1 on a flagged session and adds no new storage keys", () => {
+test("pz_check carries no test_traffic param on a flagged session (the pb-metrics gate blocks test runs) and adds no new storage keys", () => {
   const PZ = loadPZ();
   const now = Date.now();
   const p = seedProfile(PZ, { rnd: 0.5, signal: ["sitting", "cta"], n: 0, now });
@@ -169,7 +169,8 @@ test("pz_check adds test_traffic: 1 on a flagged session and adds no new storage
   PZ.boot(b.window);
   PZ.applyHome(b.document);
   const ev = b.events.find((e) => e.name === "pz_check");
-  assert.equal(ev.params.test_traffic, 1);
+  // Test-exclusion R1/R2: pb-personalize keeps no copy of the test-run rule; the real tracker drops the event.
+  assert.equal(ev.params.test_traffic, undefined);
   for (const k of localKeys()) assert.ok(beforeKeys.has(k) || k === "pb_pz", `new local key ${k}`);
   for (const k of sessionKeys()) assert.ok(k === "pb_test" || k === "pb_pz_s", `new session key ${k}`);
 });

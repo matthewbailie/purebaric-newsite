@@ -193,7 +193,7 @@ test("admin portal wires the unfinished filter, hides archived email on that vie
   assert.match(adminHtml, /status && status !== special/);
   assert.match(adminHtml, /emailBtn\.hidden = filter !== 'archived'/);
   assert.match(adminHtml, /unfinishedStep1Leads\(_bookings \|\| \[\]\)/);
-  assert.match(adminHtml, /isStoredInternalLead\(b\)\)\.length/);
+  assert.match(adminHtml, /PurebaricAdminUtils\.homeCounts\(/, "test-exclusion R7: Home counts read the one rule");
   assert.match(adminHtml, /PurebaricAdminUtils\.isStoredInternalLead\(b\)/);
   assert.equal(adminUtils.UNFINISHED_STEP1_LABEL, "Unfinished step-1 leads > 24h");
   assert.equal(adminUtils.UNFINISHED_STEP1_FILTER, "unfinished-step1");
