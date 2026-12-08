@@ -12,6 +12,7 @@ const { sendSms, isComplete } = require("./_lib/sms");
 // Requested monthly price: a whole-dollar amount, or null when none was given.
 function parsePrice(v) { const n = Math.round(Number(v)); return Number.isFinite(n) && n > 0 ? n : null; }
 const { requireAuth, parseBody, parsePathSegments, json } = require("./_lib/admin");
+const { isStoredInternalLead, TEST_RECORD_ERROR, adminMarkPatch } = require("./_lib/internal-lead");
 
 const HOLD_MS = 24 * 60 * 60 * 1000;
 
@@ -93,6 +94,8 @@ exports.handler = async (event, context) => {
     // POST /:id/convert, mark converted (rentalId optional, for linking)
     if (method === "POST" && id && action === "convert") {
       const body = parseBody(event);
+      const current = await getEntry(id);
+      if (current && isStoredInternalLead(current)) return json(409, TEST_RECORD_ERROR); // R11
       const updated = await updateWaitlistEntry(id, {
         status: "converted",
         convertedRentalId: body.rentalId || null,
@@ -107,6 +110,10 @@ exports.handler = async (event, context) => {
       if (["queued", "hold", "notified", "converted", "expired"].includes(body.status)) {
         patch.status = body.status;
       }
+      if (patch.status === "converted") {
+        const current = await getEntry(id);
+        if (current && current.status !== "converted" && isStoredInternalLead(current)) return json(409, TEST_RECORD_ERROR); // R11
+      }
       if (typeof body.reason === "string") patch.reason = body.reason;
       if (typeof body.name === "string" && body.name.trim()) patch.name = body.name.trim();
       if (typeof body.email === "string") patch.email = body.email.trim().toLowerCase();
@@ -120,6 +127,7 @@ exports.handler = async (event, context) => {
       if (body.rentalType === "business" || body.rentalType === "residential") patch.rentalType = body.rentalType;
       if (typeof body.businessName === "string") patch.businessName = body.businessName.trim();
       if (typeof body.convertedRentalId === "string") patch.convertedRentalId = body.convertedRentalId;
+      Object.assign(patch, adminMarkPatch(body.internal)); // R9 Mark as test / Not a test
       const updated = await updateWaitlistEntry(id, patch);
       if (!updated) return json(404, { error: "not_found" });
       return json(200, { entry: updated });

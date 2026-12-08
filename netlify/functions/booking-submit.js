@@ -57,7 +57,18 @@ function parseBody(event) {
 
 // A step-1 lead converted (or re-submitted) keeps its earlier attribution and
 // answers when the later submission did not carry them, and stays internal once flagged.
+// Matthew's own Mark as test / Not a test (internalSource "admin") is never undone by a later submit
+// unless that submit is itself a test run.
 function keepAttribution(existing, fields) {
+  const adminChoice = existing.internalSource === "admin" && !fields.internal;
+  if (adminChoice) {
+    return {
+      ...keepAttribution({ ...existing, internalSource: "" }, fields),
+      internal: existing.internal === true,
+      internalSource: "admin",
+      ...(existing.internalMarkedAt ? { internalMarkedAt: existing.internalMarkedAt } : {}),
+    };
+  }
   return {
     ...fields,
     leadSource: fields.leadSource || existing.leadSource || null,
@@ -65,6 +76,7 @@ function keepAttribution(existing, fields) {
     customerType: fields.customerType || existing.customerType || "",
     useCase: fields.useCase || existing.useCase || "",
     internal: !!(fields.internal || existing.internal),
+    internalSource: fields.internal ? (fields.internalSource || "") : (existing.internal ? (existing.internalSource || "") : ""),
   };
 }
 
@@ -117,7 +129,7 @@ exports.handler = async (event) => {
         rentalType: step1RentalType,
         // First-touch attribution, "how did you hear about us", customer type,
         // and the internal/TEST flag (excluded from real leads and analytics).
-        ...leadSourceFields(body, { firstName, lastName, email }),
+        ...leadSourceFields(body, { firstName, lastName, email }, event),
         businessName: step1RentalType === "business" ? cleanBusinessName(body.business_name) : "",
         phone: (body.phone || body.customer_phone || "").trim(),
         zip,
@@ -255,7 +267,7 @@ exports.handler = async (event) => {
       consentTerms: bool(body["consent-terms"]),
       outOfArea,
       gclid: cleanGclid(body.gclid),
-      ...leadSourceFields(body, { firstName, lastName, email }),
+      ...leadSourceFields(body, { firstName, lastName, email }, event),
       analytics: {
         consentGranted: analyticsConsent,
         clientId: cleanClientId(body.analytics_client_id),
@@ -364,6 +376,9 @@ exports.handler = async (event) => {
           reason: booking.reason || "",
           preferredStartDate: booking.startDate || "",
           adminNotes: `Auto-added from booking ${booking.id}. Rental length: ${booking.rentalLength || ", "}.`,
+          // A test booking's waitlist row is a test too (test-exclusion R4).
+          internal: !!booking.internal,
+          internalSource: booking.internal ? (booking.internalSource || "") : "",
         });
         routing.autoNotified = "waitlist";
         routing.linkedWaitlistId = waitlistEntry.id;
@@ -453,3 +468,4 @@ exports.handler = async (event) => {
     };
   }
 };
+exports.keepAttribution = keepAttribution;

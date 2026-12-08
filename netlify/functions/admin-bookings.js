@@ -12,6 +12,7 @@ const { cleanRentalType, cleanBusinessName } = require("./_lib/rental-type");
 const { requireAuth, parseBody, parsePathSegments, json } = require("./_lib/admin");
 const { sendRentalConfirmed } = require("./_lib/analytics");
 const { notifyArchivedBulk } = require("./_lib/email");
+const { isStoredInternalLead, TEST_RECORD_ERROR, adminMarkPatch } = require("./_lib/internal-lead");
 
 exports.handler = async (event, context) => {
   const authErr = await requireAuth(event, context);
@@ -97,8 +98,13 @@ exports.handler = async (event, context) => {
         patch.businessName = patch.rentalType === "business" ? cleanBusinessName(body.businessName) : "";
       }
       if (typeof body.convertedRentalId === "string") patch.convertedRentalId = body.convertedRentalId;
+      Object.assign(patch, adminMarkPatch(body.internal)); // R9 Mark as test / Not a test
       let analyticsResult = null;
 
+      // R11: a test-flagged request never converts (no rental link, no GA4 conversion).
+      if (patch.status === "converted" && existing.status !== "converted" && isStoredInternalLead(existing)) {
+        return json(409, TEST_RECORD_ERROR);
+      }
       if (patch.status === "converted" && !existing.analytics?.rentalConfirmedAt) {
         let rentalId = patch.convertedRentalId || existing.convertedRentalId;
 

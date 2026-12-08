@@ -109,9 +109,8 @@ test("service_area_check includes in_area; the v2 module is installed for pbtest
   assert.match(book, /PBBookFunnel\)window\.PBBookFunnel\.install\(window,document\)/);
   assert.match(book, /in_area:!!inArea/);
   const events = fs.readFileSync(path.join(root, "book-funnel-events.js"), "utf8");
-  assert.match(events, /TEST_FLAG = "pb_test"/);
-  assert.match(events, /pbtest=1/);
-  assert.match(events, /o\.test_traffic = 1/);
+  // Test-exclusion R1/R2: test runs are blocked by the one gate in pb-metrics.js; no per-event test_traffic.
+  assert.doesNotMatch(events, /TEST_FLAG|o\.test_traffic = 1/);
   assert.match(events, /def_v: 2/);
 });
 

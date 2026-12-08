@@ -138,11 +138,20 @@ test("first touch is skipped when personalization is turned off on /privacy; exp
 });
 
 test("TEST names, test emails and the owner's email are internal: flagged and tracking stops", () => {
+  // Test-exclusion R5: TEST names and test emails no longer auto-flag; only the owner's own Gmail does.
   for (const who of [
     { firstName: "TEST", lastName: "Booking", email: "x@example.com" },
     { name: "Jane test", email: "x@example.com" },
     { name: "Jane Doe", email: "test@example.com" },
     { name: "Jane Doe", email: "jane+test1@example.com" },
+  ]) {
+    const b = browser();
+    const data = new URLSearchParams();
+    assert.equal(b.window.appendPurebaricLeadSource(data, who), false, JSON.stringify(who));
+    assert.equal(data.get("pb_internal"), null);
+    assert.equal(b.window.sessionStorage.getItem("pb_internal"), null);
+  }
+  for (const who of [
     { name: "Matthew", email: "matthewbailie@gmail.com" },
     { name: "Matthew", email: "Matthew.Bailie+promo@gmail.com" },
   ]) {

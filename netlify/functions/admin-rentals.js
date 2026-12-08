@@ -1,5 +1,16 @@
-const { listRentals, createRental, updateRental, findRentalConflict, listBookings, updateBooking, store, STORES, getRental, getContactRecord, putContactRecord, appendLeadHistory } = require("./_lib/storage");
+const { listRentals, createRental, updateRental, findRentalConflict, listBookings, getBooking, updateBooking, store, STORES, getRental, getContactRecord, putContactRecord, appendLeadHistory } = require("./_lib/storage");
 const leads = require("./_lib/leads");
+const { isStoredInternalLead, TEST_RECORD_ERROR } = require("./_lib/internal-lead");
+
+// R11: is the request, waitlist entry or lead this rental is being made from flagged as a test?
+async function sourceIsTest(body, { getBooking, getContactRecord }) {
+  const pick = (k) => (typeof body[k] === "string" && body[k].trim() ? body[k].trim().slice(0, 80) : "");
+  const bookingId = pick("sourceBookingId"), waitlistId = pick("sourceWaitlistId"), leadId = pick("sourceLeadId");
+  if (bookingId) { const b = await getBooking(bookingId); if (b && isStoredInternalLead(b)) return true; }
+  if (waitlistId) { const w = await store(STORES.waitlist).get(waitlistId, { type: "json" }); if (w && isStoredInternalLead(w)) return true; }
+  if (leadId) { const l = await getContactRecord(leadId); if (l && isStoredInternalLead(l)) return true; }
+  return false;
+}
 
 // Leads R10: a rental saved from "Convert to booking" carries sourceLeadId; the lead moves to Converted.
 async function convertSourceLead(leadId, rentalId) {
@@ -100,6 +111,9 @@ exports.handler = async (event, context) => {
         return json(400, { error: "startDate must be <= endDate" });
       }
 
+      // R11: no rental from a test-flagged request, waitlist entry or lead. Checked before anything is written.
+      if (await sourceIsTest(body, { getBooking, getContactRecord })) return json(409, TEST_RECORD_ERROR);
+
       const machineId = body.machineId || null;
 
       // Conflict detection (chamber double-book, then the specific machine),
@@ -166,7 +180,7 @@ exports.handler = async (event, context) => {
       if (renterEmail) {
         const open = ["new", "contacted", "approved"];
         const matches = (await listBookings()).filter(
-          (b) => open.includes(b.status) && (b.email || "").trim().toLowerCase() === renterEmail
+          (b) => open.includes(b.status) && (b.email || "").trim().toLowerCase() === renterEmail && !isStoredInternalLead(b)
         );
         if (matches.length === 1) {
           await updateBooking(matches[0].id, { status: "converted", convertedRentalId: rental.id });

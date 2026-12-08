@@ -61,6 +61,8 @@ async function confirm(entry) {
     reason: `Confirmed from the waitlist${chamber ? ` (held chamber: ${chamber.name})` : ""}.${rate}${entry.reason ? ` ${entry.reason}` : ""}`.trim(),
     priorExperience: "", medicalScreeningFlags: "none", consentMedical: false, consentTerms: false, outOfArea: false,
     source: "waitlist", waitlistId: entry.id,
+    // A test waitlist entry stays a test when it becomes a request (test-exclusion R4).
+    internal: !!entry.internal, internalSource: entry.internal ? (entry.internalSource || "") : "",
     analytics: { consentGranted: false, clientId: "", sessionId: "", rentalConfirmedAt: null, rentalConfirmedEvent: null },
   });
   await updateWaitlistEntry(entry.id, { status: "converted", convertedBookingId: booking.id, confirmedAt: new Date().toISOString() });

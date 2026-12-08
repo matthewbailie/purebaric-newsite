@@ -14,9 +14,14 @@
  *   - the browser sends Do Not Track (navigator.doNotTrack / window.doNotTrack = "1")
  *   - the visitor turned analytics off on /privacy (pb_cookie=decline, or the legacy
  *     purebaric_cookie_consent=declined)
- *   - the browser is flagged internal (pb_internal=1, set by visiting any page with
- *     ?internal=1; ?internal=0 clears it), or a form was just submitted with a TEST
- *     name/email or the owner's own email (session-only flag).
+ *   - this is a TEST RUN (isTestRun(), the one flag, test-exclusion spec R1):
+ *       ?pbtest=1 (this tab: sessionStorage pb_test=1 + pb_internal=1; ?pbtest=0 clears),
+ *       ?internal=1 / stored pb_internal=1 (this device; ?internal=0 clears), or a page
+ *       served from any host other than purebaric.com / www.purebaric.com (previews,
+ *       localhost). The inline ChatGPT pixel snippet in each page <head> applies the
+ *       same gate (test/test-exclusion.test.js keeps the two equal).
+ *   - a form was just submitted with the owner's own email (session-only flag).
+ *     A name or email that merely contains "test" no longer switches anything off.
  * First-touch lead-source capture (below) is skipped under the same conditions,
  * plus the /privacy personalization opt-out (pb_pz_off=1).
  *
@@ -45,6 +50,15 @@
     if (q === '1') { internalFromQuery = true; set(ls(), 'pb_internal', '1'); set(ss(), 'pb_internal', '1'); }
     else if (q === '0') { internalFromQuery = false; del(ls(), 'pb_internal'); del(ss(), 'pb_internal'); }
   })();
+  // ?pbtest=1 marks THIS TAB as a test run (sessionStorage only, so a forgotten flag dies with
+  // the tab); ?pbtest=0 clears it. Also kept in memory against a storage failure.
+  var pbtestFromQuery = false;
+  (function () {
+    var q = query().get('pbtest');
+    if (q === '1') { pbtestFromQuery = true; set(ss(), 'pb_test', '1'); set(ss(), 'pb_internal', '1'); }
+    else if (q === '0') { del(ss(), 'pb_test'); del(ss(), 'pb_internal'); }
+  })();
+  var PROD_HOSTS = { 'purebaric.com': 1, 'www.purebaric.com': 1 };
 
   function gpc() { return navigator.globalPrivacyControl === true; }
   function dnt() {
@@ -58,13 +72,34 @@
     if (internalFromQuery || query().get('internal') === '1') return true;
     return get(ls(), 'pb_internal') === '1' || get(ss(), 'pb_internal') === '1';
   }
+  function pbtestFlag() {
+    if (pbtestFromQuery || query().get('pbtest') === '1') return true;
+    return get(ss(), 'pb_test') === '1';
+  }
+  function nonProductionHost() {
+    var h = '';
+    try { h = String((window.location && window.location.hostname) || '').toLowerCase(); } catch (e) {}
+    return !PROD_HOSTS[h];
+  }
+  // The one test-run flag (R1): why this page view is a test run, or '' for a real visitor.
+  // pbtest = ?pbtest=1 tab; internal_flag = ?internal=1 device (or the owner-email session flag); host = not production.
+  function testRunReason() {
+    if (pbtestFlag()) return 'pbtest';
+    if (internalFlag()) return 'internal_flag';
+    if (nonProductionHost()) return 'host';
+    return '';
+  }
+  function isTestRun() { return !!testRunReason(); }
 
   // Why tracking is off on this page view, or '' when it is allowed.
   function blockReason() {
     if (gpc()) return 'gpc';
     if (dnt()) return 'dnt';
     if (declinedFlag()) return 'opt_out';
-    if (internalFlag()) return 'internal';
+    // Test runs: 'internal' for the ?internal=1 device flag (unchanged), 'test' for ?pbtest=1 or a non-production host.
+    var t = testRunReason();
+    if (t === 'internal_flag') return 'internal';
+    if (t) return 'test';
     return '';
   }
 
@@ -98,11 +133,15 @@
     if (!READY || blocked || window.purebaricAnalyticsLoaded) return;
     window.purebaricAnalyticsLoaded = true;
     window.gtag('js', new Date());
-    window.gtag('config', GA_ID, {
+    var gaConfig = {
       send_page_view: true,
       allow_google_signals: false,
       allow_ad_personalization_signals: false
-    });
+    };
+    // R12 regression net: a test run never gets here (blocked above). If a future change ever loads
+    // the tag on a flagged session, GA4's "Internal traffic" data filter (traffic_type=internal) drops it.
+    if (isTestRun()) gaConfig.traffic_type = 'internal';
+    window.gtag('config', GA_ID, gaConfig);
     var s = document.createElement('script');
     s.async = true;
     s.src = 'https://www.googletagmanager.com/gtag/js?id=' + GA_ID;
@@ -274,17 +313,19 @@
     return get(ss(), 'pb_gclid') || '';
   };
 
-  // TEST / internal lead check, mirrored server-side in netlify/functions/_lib/lead-source.js.
-  function isInternalLead(who) {
-    who = who || {};
-    if (internalFlag()) return true;
-    var name = [who.name, who.firstName, who.lastName].filter(Boolean).join(' ');
-    if (/\btest\b/i.test(name)) return true;
-    var e = String(who.email || '').trim().toLowerCase();
+  // Internal lead check, mirrored server-side in netlify/functions/_lib/internal-lead.js (R4, R5):
+  // a test run, or the owner's own Gmail (any dot/+tag form). A name or email that merely
+  // contains "test" is NOT internal any more (a real Testa, Celeste or Dr. Test must count).
+  function isOwnerEmail(email) {
+    var e = String(email || '').trim().toLowerCase();
     if (!e) return false;
     var parts = e.split('@'), local = parts[0] || '', domain = parts[1] || '';
-    if (domain === 'gmail.com' && local.split('+')[0].replace(/\./g, '') === 'matthewbailie') return true;
-    return /(^|[._+\-])test([._+\-]|\d|$)/.test(local);
+    return domain === 'gmail.com' && local.split('+')[0].replace(/\./g, '') === 'matthewbailie';
+  }
+  function isInternalLead(who) {
+    who = who || {};
+    if (isTestRun()) return true;
+    return isOwnerEmail(who.email);
   }
 
   // Add the first-touch fields (ls_*) to a form submission (URLSearchParams or
@@ -294,10 +335,13 @@
   window.appendPurebaricLeadSource = function (data, who) {
     var internal = isInternalLead(who);
     try {
+      // R4: the record carries the marker. pb_test=1 tells the server it was a ?pbtest=1 run.
+      if (pbtestFlag()) data.set('pb_test', '1');
       if (internal) {
         data.set('pb_internal', '1');
         set(ss(), 'pb_internal', '1');
-        suppress('internal');
+        // R3: an owner-email submit flips the session to blocked mid-page; pb-oai.js reads isBlocked().
+        suppress(blocked ? reason : 'internal');
       }
       if (!blocked) { data.set('pb_device', deviceType()); data.set('pb_variant', variant()); }
       var ft = captureAllowed() ? readFirstTouch() : null;
@@ -308,6 +352,16 @@
       }
     } catch (e) {}
     return internal;
+  };
+
+  // Test-run marker only (no attribution, no tracking change), for forms that take no lead source:
+  // the promotions sign-up and the review form (test-exclusion R4). Returns true on a test run.
+  window.appendPurebaricTestMarker = function (data) {
+    try {
+      if (pbtestFlag()) data.set('pb_test', '1');
+      if (isTestRun()) { data.set('pb_internal', '1'); return true; }
+    } catch (e) {}
+    return false;
   };
 
   /* ───── Hooks for the Optimization & Personalization event spec ─────
@@ -348,6 +402,8 @@
   window.PBMetrics = {
     isBlocked: function () { return blocked; },
     blockReason: function () { return reason; },
+    isTestRun: isTestRun,
+    testRunReason: testRunReason,
     isInternalLead: isInternalLead,
     deviceType: deviceType,
     variant: variant,
@@ -394,19 +450,9 @@
   window.PBMetrics.onReady(scrollDepth);
 
   // contact_click: one delegated listener on tel:/sms: links. Never blocks navigation.
-  // Params are allowlisted only (no digits, no href). TEST sessions add test_traffic: 1
-  // with the existing pb_test / ?pbtest=1 flag; no new storage.
+  // Params are allowlisted only (no digits, no href). A test run sends nothing (R2), so
+  // test_traffic is no longer added.
   var CONTACT_PLACEMENT = { header: 1, footer: 1, hero: 1, contact: 1, book: 1, '404': 1 };
-  function isTestTraffic() {
-    try {
-      var search = (window.location && window.location.search) || '';
-      if (/(?:^|[?&])pbtest=1(?:&|$)/.test(search)) {
-        set(ss(), 'pb_test', '1');
-        return true;
-      }
-      return get(ss(), 'pb_test') === '1';
-    } catch (e) { return false; }
-  }
   function contactClickParams(a) {
     var href = String((a && (a.getAttribute && a.getAttribute('href'))) || (a && a.href) || '').toLowerCase();
     var method = href.indexOf('sms:') === 0 ? 'sms' : href.indexOf('tel:') === 0 ? 'tel' : '';
@@ -414,9 +460,7 @@
     var raw = (a.getAttribute && a.getAttribute('data-pb-placement')) || '';
     var source = CONTACT_PLACEMENT[raw] ? raw : 'other';
     var page_path = (window.location && window.location.pathname) || '/';
-    var params = { method: method, source: source, page_path: page_path, def_v: 1 };
-    if (isTestTraffic()) params.test_traffic = 1;
-    return params;
+    return { method: method, source: source, page_path: page_path, def_v: 1 };
   }
   if (window.document && typeof window.document.addEventListener === 'function') {
     window.document.addEventListener('click', function (e) {

@@ -79,7 +79,7 @@ function store(init) {
   const m = new Map(Object.entries(init || {}));
   return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) };
 }
-function runHead({ nav = {}, win = {}, local = {}, throwStorage = false, file } = {}) {
+function runHead({ nav = {}, win = {}, local = {}, session = {}, location = { search: "", hostname: "purebaric.com" }, throwStorage = false, file } = {}) {
   const created = [];
   const document = {
     createElement: (t) => { const el = { tag: t }; created.push(el); return el; },
@@ -89,6 +89,9 @@ function runHead({ nav = {}, win = {}, local = {}, throwStorage = false, file } 
   // In a browser window is the global object, so oaiq is reachable both as window.oaiq and as a bare name.
   const window = { navigator: { ...nav }, document, ...win };
   window.localStorage = throwStorage ? { getItem: boom, setItem: boom, removeItem: boom } : store(local);
+  // Test-exclusion R2: the head gate also reads the URL, host and sessionStorage (production host by default).
+  window.sessionStorage = throwStorage ? { getItem: boom, setItem: boom, removeItem: boom } : store(session);
+  if (!("location" in win)) window.location = location;
   window.window = window;
   window.document = document;
   vm.runInContext(headScript(file), vm.createContext(window));

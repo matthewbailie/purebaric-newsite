@@ -56,13 +56,13 @@ exports.handler = async (event) => {
       reason,
       preferredStartDate: (body["preferred-start"] || body.preferredStartDate || body.earliest_start || "").trim(),
       // First-touch attribution, "how did you hear about us", customer type, internal/TEST flag.
-      ...leadSourceFields(body, { name, email }),
+      ...leadSourceFields(body, { name, email }, event),
     });
 
     // "Occasional promotions" checkbox → the promotions list (admin → Outreach → Promotions list).
     let promo = null;
     if (/^(yes|on|true|1)$/i.test(String(body.opt_in_updates || body.opt_in_promotions || ""))) {
-      try { promo = await addPromoSubscriber({ email, name, phone: entry.phone, source: "waitlist" }); }
+      try { promo = await addPromoSubscriber({ email, name, phone: entry.phone, source: "waitlist", internal: entry.internal, internalSource: entry.internalSource }); }
       catch (err) { console.error("promo list add failed", err); }
     }
 

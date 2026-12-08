@@ -1289,9 +1289,10 @@ test("T17e: a row named 'Test Person' or with the owner's email and no internal 
   const res = await ctx.c("GET", BASE);
   assert.equal(res.body.due, 2, "only the real sender and the explicit internal:false row");
   // The same rule the weekly count uses.
-  const { isInternalLead } = require("../netlify/functions/_lib/internal-lead");
-  assert.equal(isInternalLead({ name: rows[0].name, email: rows[0].email }), true);
-  assert.equal(isInternalLead({ name: rows[1].name, email: rows[1].email }), true);
+  // Test-exclusion R6: these rows predate the release, so the stored-row rule keeps today's result.
+  const { isStoredInternalLead } = require("../netlify/functions/_lib/internal-lead");
+  assert.equal(isStoredInternalLead(rows[0]), true);
+  assert.equal(isStoredInternalLead(rows[1]), true);
 });
 
 test("T17g: a stored contact named 'Test Person' with internal:false is included in the Home due count and the weekly real-lead count (constellation, campaign-leads, admin-metrics); the same name with no flag or internal:true is excluded from both", async () => {
@@ -1374,7 +1375,7 @@ test("T6c: a name-only edit on Riley, who has his own rental request, saves", as
 test("T-QA1: history and tag strings from the Product Owner's rulings", async () => {
   assert.match(fs.readFileSync(path.join(ROOT, "admin-leads.js"), "utf8"), /Test or internal/);
   assert.doesNotMatch(fs.readFileSync(path.join(ROOT, "admin-leads.js"), "utf8"), /Internal \/ TEST/);
-  assert.match(LX.renderLeadsPanel({ status: "ready", leads: [L.normalizeLead(raw({ id: "i1", name: "Test Person", internal: true }))], view: "active", today: today() }), /Test or internal/);
+  assert.match(LX.renderLeadsPanel({ status: "ready", leads: [L.normalizeLead(raw({ id: "i1", name: "Test Person", internal: true }))], view: "active", today: today(), showTests: true }), /Test or internal/); // test-exclusion R10: shown behind the toggle
   const ctx = setup({ contacts: [raw({ id: "h1", name: "Hist Person", email: "hist.person@example.com", phone: "801-555-0150", status: "not_real", notRealReason: "spam" }), raw({ id: "h2", name: "Dated Person", phone: "801-555-0151", followUpOn: dayOff(3) })] });
   await ctx.c("PATCH", `${BASE}/h1`, { doNotContact: true });
   await ctx.c("PATCH", `${BASE}/h1`, { doNotContact: false });

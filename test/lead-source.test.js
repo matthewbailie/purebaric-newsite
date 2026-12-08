@@ -77,8 +77,10 @@ test("customer type and use case never reach GA, Meta or browser storage", () =>
 });
 
 test("isInternalLead: TEST names, test emails, the owner; not real people with 'test' inside a word", () => {
-  assert.equal(LS.isInternalLead({ firstName: "TEST", lastName: "x", email: "a@b.com" }), true);
-  assert.equal(LS.isInternalLead({ name: "jane", email: "qa.test@b.com" }), true);
+  // Test-exclusion R5: the write-path rule is only the explicit flag or the owner's own Gmail.
+  // TEST names and test emails no longer auto-flag new records (old rows keep today's result via isStoredInternalLead).
+  assert.equal(LS.isInternalLead({ firstName: "TEST", lastName: "x", email: "a@b.com" }), false);
+  assert.equal(LS.isInternalLead({ name: "jane", email: "qa.test@b.com" }), false);
   assert.equal(LS.isInternalLead({ name: "M", email: "matthewbailie@gmail.com" }), true);
   assert.equal(LS.isInternalLead({ name: "M", email: "matthew.bailie+x@gmail.com" }), true);
   assert.equal(LS.isInternalLead({ name: "Jane", email: "j@b.com", flag: "1" }), true);
@@ -145,11 +147,16 @@ test("booking-submit step 1 saves lead source, answers and device; TEST leads sk
   assert.equal(conv.customerType, "athlete");
   assert.equal(conv.analytics.device, "mobile", "UA fallback");
 
-  // TEST lead: saved and flagged internal, no Measurement Protocol send.
+  // Test-exclusion R5: a TEST name alone is no longer auto-flagged; a test run (pb_test) is.
   sent.length = 0;
   r = await h(form({ ...base, "first-name": "TEST" }));
   const t = db.get(JSON.parse(r.body).id);
-  assert.equal(t.internal, true);
+  assert.equal(t.internal, false);
+  assert.deepEqual(sent, [["lead", t.id]]);
+  sent.length = 0;
+  r = await h(form({ ...base, pb_test: "1" }));
+  assert.equal(db.get(JSON.parse(r.body).id).internal, true);
+  assert.equal(db.get(JSON.parse(r.body).id).internalSource, "pbtest");
   assert.deepEqual(sent, []);
   r = await h(form({ ...base, pb_internal: "1" }));
   assert.equal(db.get(JSON.parse(r.body).id).internal, true);
@@ -175,7 +182,7 @@ test("waitlist-join, area-waitlist and contact-submit persist lead source and an
   }).handler;
   await aw(form({ name: "Test Person", phone: "801", zip: "84043", ...FT }));
   assert.equal(saved[1].leadSource.landingPath, "/book");
-  assert.equal(saved[1].internal, true);
+  assert.equal(saved[1].internal, false, "test-exclusion R5: a 'Test' name alone is not flagged");
 
   const contacts = []; const mails = [];
   const cs = loadWithStubs("contact-submit.js", {

@@ -1,5 +1,5 @@
 [build]
-  command = "npm test"
+  command = "npm test && node scripts/stamp-test-rule-release.js"
   publish = "."
   functions = "netlify/functions"
 

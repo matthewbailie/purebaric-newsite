@@ -278,18 +278,6 @@
     if (disabled || !profile) return null;
     return decide(profile, now());
   }
-  // Existing TEST flag only (book-funnel-events.js): ?pbtest=1 or sessionStorage pb_test. No new keys.
-  function testTraffic(w) {
-    w = w || win;
-    try {
-      var search = (w.location && w.location.search) || '';
-      if (/(?:^|[?&])pbtest=1(?:&|$)/.test(search)) {
-        try { w.sessionStorage.setItem('pb_test', '1'); } catch (e) {}
-        return true;
-      }
-      return w.sessionStorage.getItem('pb_test') === '1';
-    } catch (e) { return false; }
-  }
   function missReason(p, t, dec) {
     if (dec) return 'none';
     if (!p) return 'no_signal';
@@ -309,7 +297,7 @@
         miss_reason: missReason(profile, t, dec),
         def_v: 1
       };
-      if (testTraffic(win)) params.test_traffic = 1;
+      // A test run sends nothing (trackPurebaricEvent is a no-op when PBMetrics is blocked), so no test_traffic.
       win.trackPurebaricEvent('pz_check', params);
     } catch (e) {}
   }

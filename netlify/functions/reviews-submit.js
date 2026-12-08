@@ -1,6 +1,7 @@
 const { createReview, getNotifications, getTwilioConfig } = require("./_lib/storage");
 const { notifyAdminReview, notifyAdminReviewSms } = require("./_lib/email");
 const { smsForEvent, smsNumbersForEvent, emailsForEvent } = require("./_lib/notifications");
+const { internalFields } = require("./_lib/internal-lead");
 
 function parseBody(event) {
   if (!event.body) return {};
@@ -52,7 +53,8 @@ exports.handler = async (event) => {
       };
     }
 
-    const review = await createReview({ firstName, lastInitial, city, text, stars });
+    // Test runs are marked so the Home "Pending reviews" card never counts them (test-exclusion R4, R7).
+    const review = await createReview({ firstName, lastInitial, city, text, stars, ...internalFields(body, {}, event) });
 
     // Await the admin notifications, Lambda freezes pending I/O on return.
     // Errors are caught so a mail hiccup never fails the visitor's submission.

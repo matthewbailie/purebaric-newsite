@@ -51,7 +51,7 @@ exports.handler = async (event) => {
 
     const phone = (body.phone || "").trim();
     const topic = (body.topic || "General").trim();
-    const attribution = leadSourceFields(body, { name, email });
+    const attribution = leadSourceFields(body, { name, email }, event);
 
     // Keep a record of every contact message (Netlify Blobs "contacts"), so
     // inquiries can be counted as real leads by source. A storage failure never

@@ -27,8 +27,10 @@ function loadWithStubs(handlerFile, stubs) {
 const form = (obj) => ({ httpMethod: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(obj).toString() });
 
 test("isInternalLead: TEST names, test emails, the owner; not real people with 'test' inside a word", () => {
-  assert.equal(isInternalLead({ firstName: "TEST", lastName: "x", email: "a@b.com" }), true);
-  assert.equal(isInternalLead({ name: "jane", email: "qa.test@b.com" }), true);
+  // Test-exclusion R5: the write-path rule is only the explicit flag or the owner's own Gmail.
+  // TEST names and test emails no longer auto-flag new records (old rows keep today's result via isStoredInternalLead).
+  assert.equal(isInternalLead({ firstName: "TEST", lastName: "x", email: "a@b.com" }), false);
+  assert.equal(isInternalLead({ name: "jane", email: "qa.test@b.com" }), false);
   assert.equal(isInternalLead({ name: "M", email: "matthewbailie@gmail.com" }), true);
   assert.equal(isInternalLead({ name: "M", email: "matthew.bailie+x@gmail.com" }), true);
   assert.equal(isInternalLead({ name: "Jane", email: "j@b.com", flag: "1" }), true);
@@ -69,7 +71,13 @@ test("booking-submit flags internal leads and skips the GA4 send; real leads sti
   const real = db.get(JSON.parse(r.body).id);
   assert.equal(real.internal, false);
   assert.deepEqual(sent, [real.id]);
-  for (const extra of [{ "first-name": "TEST" }, { customer_email: "matthewbailie@gmail.com" }, { pb_internal: "1" }]) {
+  // Test-exclusion R5: a TEST name alone is a real (unflagged) lead now.
+  sent.length = 0;
+  r = await h(form({ ...base, "first-name": "TEST" }));
+  const named = db.get(JSON.parse(r.body).id);
+  assert.equal(named.internal, false);
+  assert.deepEqual(sent, [named.id]);
+  for (const extra of [{ customer_email: "matthewbailie@gmail.com" }, { pb_internal: "1" }, { pb_test: "1" }]) {
     sent.length = 0;
     r = await h(form({ ...base, ...extra }));
     assert.equal(db.get(JSON.parse(r.body).id).internal, true, JSON.stringify(extra));

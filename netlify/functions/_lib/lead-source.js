@@ -1,5 +1,6 @@
 // Lead-source attribution and internal-lead detection, shared by the public
-// form handlers (booking-submit, waitlist-join, area-waitlist, contact-submit).
+// form handlers (booking-submit, waitlist-join, area-waitlist, contact-submit;
+// promo-join and reviews-submit use internalFields directly).
 //
 // The browser (pb-metrics.js) captures the visitor's FIRST touch (utm_*, fbclid,
 // gclid, referrer origin+path, landing path, timestamp) in first-party storage
@@ -129,21 +130,10 @@ function channelOf(ls) {
 }
 
 // TEST and internal entries are excluded from real-lead counts and from every
-// analytics send. Internal = the browser flag (?internal=1 → pb_internal), a
-// name with the word "test", an email whose local part has a "test" token, or
-// the owner's own address.
-const OWNER_EMAILS = ["matthewbailie@gmail.com"];
-function isInternalLead({ name = "", firstName = "", lastName = "", email = "", flag = "" } = {}) {
-  if (String(flag) === "1") return true;
-  const fullName = [name, firstName, lastName].filter(Boolean).join(" ");
-  if (/\btest\b/i.test(fullName)) return true;
-  const e = String(email || "").trim().toLowerCase();
-  if (!e) return false;
-  const [local, domain] = e.split("@");
-  if (domain === "gmail.com" && local.split("+")[0].replace(/\./g, "") === "matthewbailie") return true;
-  if (OWNER_EMAILS.includes(e)) return true;
-  return /(^|[._+\-])test([._+\-]|\d|$)/.test(local || "");
-}
+// analytics send. One rule, in _lib/internal-lead.js (test-exclusion R4/R5): the
+// browser flags (pb_test / pb_internal), a non-production request host, or the
+// owner's own email. A name or email containing "test" is no longer flagged.
+const { isInternalLead, internalFields } = require("./internal-lead");
 
 // Plain-text lines for admin notification emails.
 function leadSourceLines(rec = {}) {
@@ -166,15 +156,16 @@ function leadSourceLines(rec = {}) {
   return lines;
 }
 
-// Fields to spread into a stored record.
-function leadSourceFields(body, who) {
+// Fields to spread into a stored record. `event` (the function's request) lets the
+// server mark a preview/localhost submission as internalSource "host" (R4).
+function leadSourceFields(body, who, event) {
   const { leadSource, heardAbout, customerType, useCase } = cleanLeadSource(body);
   return {
     leadSource,
     heardAbout,
     customerType,
     useCase,
-    internal: isInternalLead({ ...who, flag: body.pb_internal }),
+    ...internalFields(body, who || {}, event),
   };
 }
 

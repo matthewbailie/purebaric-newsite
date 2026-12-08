@@ -174,14 +174,34 @@ async function accessToken(sa, fetchFn = fetch) {
   if (!res.ok || !j.access_token) throw new Error(`Google token error: ${j.error_description || j.error || res.status}`);
   return j.access_token;
 }
+// Test-exclusion R8: every portal GA4 read leaves out test traffic without deleting anything:
+//  - only the production hosts (plus "(not set)", the host GA gives server-side Measurement Protocol
+//    events that carry no page_location, e.g. close_convert_lead and the Sep-Oct server events)
+//  - NOT customEvent:test_traffic = "1" (registered, event scope; the old ?pbtest=1 tag)
+//  - NOT a page URL carrying ?pbtest=1 (the old pbtest page_view / session_start events never had test_traffic)
+// Google Ads cost (advertiserAdCost) is spend, not traffic, and GA rejects host filters on it, so it is left as is.
+const PROD_HOSTS = ["purebaric.com", "www.purebaric.com"];
+const TEST_EXCLUSION = [
+  { filter: { fieldName: "hostName", inListFilter: { values: [...PROD_HOSTS, "(not set)"] } } },
+  { notExpression: { filter: { fieldName: "customEvent:test_traffic", stringFilter: { matchType: "EXACT", value: "1" } } } },
+  { notExpression: { filter: { fieldName: "pagePathPlusQueryString", stringFilter: { matchType: "CONTAINS", value: "pbtest=1" } } } },
+];
+function withTestExclusion(body) {
+  if (!body || typeof body !== "object") return body;
+  if ((body.metrics || []).some((m) => m && m.name === "advertiserAdCost")) return body;
+  const expressions = TEST_EXCLUSION.map((e) => JSON.parse(JSON.stringify(e)));
+  if (body.dimensionFilter) expressions.push(body.dimensionFilter);
+  return { ...body, dimensionFilter: { andGroup: { expressions } } };
+}
+
 async function fetchDaily(sa, propertyId, year, fetchFn = fetch) {
   const token = await accessToken(sa, fetchFn);
-  const body = {
+  const body = withTestExclusion({
     dimensions: [{ name: "date" }],
     metrics: [{ name: "sessions" }, { name: "activeUsers" }],
     dateRanges: [{ startDate: `${year - 1}-01-01`, endDate: "today" }],
     limit: 1000,
-  };
+  });
   const res = await fetchFn(`https://analyticsdata.googleapis.com/v1beta/properties/${propertyId}:runReport`, {
     method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify(body),
   });
@@ -192,12 +212,12 @@ async function fetchDaily(sa, propertyId, year, fetchFn = fetch) {
 
 async function fetchPagesDaily(sa, propertyId, year, fetchFn = fetch) {
   const token = await accessToken(sa, fetchFn);
-  const body = {
+  const body = withTestExclusion({
     dimensions: [{ name: "date" }, { name: "pagePathPlusQueryString" }],
     metrics: [{ name: "screenPageViews" }, { name: "activeUsers" }],
     dateRanges: [{ startDate: `${year - 1}-01-01`, endDate: "today" }],
     limit: 100000,
-  };
+  });
   const res = await fetchFn(`https://analyticsdata.googleapis.com/v1beta/properties/${propertyId}:runReport`, {
     method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify(body),
   });
@@ -209,7 +229,7 @@ async function fetchPagesDaily(sa, propertyId, year, fetchFn = fetch) {
 // One Data API runReport call with a token already in hand. Throws "Google Analytics error: …" on failure.
 async function runReport(token, propertyId, body, fetchFn = fetch) {
   const res = await fetchFn(`https://analyticsdata.googleapis.com/v1beta/properties/${propertyId}:runReport`, {
-    method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify(body),
+    method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify(withTestExclusion(body)),
   });
   const j = await res.json();
   if (!res.ok) throw new Error(`Google Analytics error: ${(j.error && j.error.message) || res.status}`);
@@ -285,7 +305,7 @@ function funnelWindow(segMap, days, today) {
 
 async function fetchFunnel(sa, propertyId, year, fetchFn = fetch) {
   const token = await accessToken(sa, fetchFn);
-  const body = {
+  const body = withTestExclusion({
     dimensions: [{ name: "eventName" }, { name: "pagePathPlusQueryString" }, { name: "date" }],
     metrics: [{ name: "eventCount" }],
     dateRanges: [{ startDate: `${year - 1}-01-01`, endDate: "today" }],
@@ -296,7 +316,7 @@ async function fetchFunnel(sa, propertyId, year, fetchFn = fetch) {
       ] },
     },
     limit: 100000,
-  };
+  });
   const res = await fetchFn(`https://analyticsdata.googleapis.com/v1beta/properties/${propertyId}:runReport`, {
     method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify(body),
   });
@@ -305,4 +325,4 @@ async function fetchFunnel(sa, propertyId, year, fetchFn = fetch) {
   return funnelRowsToMap(j.rows);
 }
 
-module.exports = { runReport, getMetadata, rowsToMap, firstDataDay, yearSeries, summarize, chartData, normalizePage, pageRowsToMap, summarizePages, parseServiceAccount, accessToken, fetchDaily, fetchPagesDaily, fetchFunnel, funnelRowsToMap, funnelWindow, FUNNEL_EVENTS, FUNNEL_SIDE_EVENTS, dayIndex, daysInYear };
+module.exports = { PROD_HOSTS, TEST_EXCLUSION, withTestExclusion, runReport, getMetadata, rowsToMap, firstDataDay, yearSeries, summarize, chartData, normalizePage, pageRowsToMap, summarizePages, parseServiceAccount, accessToken, fetchDaily, fetchPagesDaily, fetchFunnel, funnelRowsToMap, funnelWindow, FUNNEL_EVENTS, FUNNEL_SIDE_EVENTS, dayIndex, daysInYear };

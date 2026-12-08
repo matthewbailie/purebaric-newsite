@@ -38,7 +38,7 @@ test("promo-join: stores a valid email with its source, rejects a bad one, drops
   const h = loadWithStubs("promo-join.js", { "_lib/storage": { normalizePromoEmail, addPromoSubscriber: async (r) => { added.push(r); return r; } } }).handler;
   let r = await h(form({ email: "Jane@Example.com", source: "homepage" }));
   assert.equal(r.statusCode, 200); assert.equal(JSON.parse(r.body).ok, true);
-  assert.deepEqual(added[0], { email: "jane@example.com", name: undefined, phone: undefined, source: "homepage" });
+  assert.deepEqual(added[0], { email: "jane@example.com", name: undefined, phone: undefined, source: "homepage", internal: false, internalSource: "" });
   r = await h(form({ email: "nope" }));
   assert.equal(r.statusCode, 400); assert.equal(JSON.parse(r.body).error, "invalid_email");
   r = await h(form({ email: "bot@example.com", "bot-field": "x" }));
@@ -58,7 +58,7 @@ test("waitlist-join: the promotions checkbox adds the person to the list; untick
   const h = loadWithStubs("waitlist-join.js", stubs).handler;
   let r = await h(form({ first_name: "Jane", last_name: "Doe", email: "jane@example.com", phone: "801", opt_in_updates: "yes" }));
   assert.equal(r.statusCode, 200); assert.equal(JSON.parse(r.body).promo, true);
-  assert.deepEqual(added, [{ email: "jane@example.com", name: "Jane Doe", phone: "801", source: "waitlist" }]);
+  assert.deepEqual(added, [{ email: "jane@example.com", name: "Jane Doe", phone: "801", source: "waitlist", internal: false, internalSource: "" }]);
   r = await h(form({ first_name: "No", email: "no@example.com" }));
   assert.equal(JSON.parse(r.body).promo, false); assert.equal(added.length, 1);
 });

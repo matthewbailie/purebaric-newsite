@@ -8,8 +8,10 @@
  * booking_step1_save: browser event when the step-1 API returns 200.
  *   Params: device, in_area (boolean), def_v=2.
  * service_area_check: callers add in_area (boolean).
- * /book?pbtest=1 sets a session flag; every event in the session gets test_traffic=1.
- * Privacy: skip when PBMetrics.isBlocked() (GPC, DNT, or /privacy opt-out).
+ * Test runs (?pbtest=1, ?internal=1, non-production host) send nothing at all: the one
+ * test-run flag lives in pb-metrics.js (PBMetrics.isTestRun) and makes isBlocked() true
+ * (test-exclusion R1/R2), so test_traffic is no longer added.
+ * Privacy: skip when PBMetrics.isBlocked() (GPC, DNT, /privacy opt-out, test run).
  * No names, emails, phones or ZIPs in params.
  *
  * Uses the existing trackPurebaricEvent / PBMetrics consent helper.
@@ -20,7 +22,6 @@
   root.PBBookFunnel = api;
 })(typeof window !== "undefined" ? window : typeof global !== "undefined" ? global : this, function (root) {
   var START_FLAG = "pb_bfs_v2";
-  var TEST_FLAG = "pb_test";
   var SKIP_TYPES = { button: 1, submit: 1, reset: 1, image: 1, hidden: 1 };
   var submitted = false;
   var lastField = "";
@@ -34,13 +35,6 @@
     try { winOf(w).sessionStorage.setItem(k, v); } catch (e) {}
   }
 
-  function noteTestTraffic(w) {
-    w = winOf(w);
-    var search = (w.location && w.location.search) || "";
-    if (/(?:^|[?&])pbtest=1(?:&|$)/.test(search)) storageSet(w, TEST_FLAG, "1");
-  }
-
-  function isTestTraffic(w) { return storageGet(w, TEST_FLAG) === "1"; }
   function hasV2Start(w) { return storageGet(w, START_FLAG) === "1"; }
   function markV2Start(w) { storageSet(w, START_FLAG, "1"); }
 
@@ -84,12 +78,9 @@
     return !!(w.PBMetrics && typeof w.PBMetrics.isBlocked === "function" && w.PBMetrics.isBlocked());
   }
 
+  // A plain copy of the params (no test_traffic any more: a test run sends nothing).
   function decorate(w, params) {
-    w = winOf(w);
-    noteTestTraffic(w);
-    var o = params ? Object.assign({}, params) : {};
-    if (isTestTraffic(w)) o.test_traffic = 1;
-    return o;
+    return params ? Object.assign({}, params) : {};
   }
 
   function buildParams(w, extra) {
@@ -115,7 +106,6 @@
 
   function maybeStart(w, el) {
     w = winOf(w);
-    noteTestTraffic(w);
     if (!isRealField(el)) return null;
     var first = fieldName(el);
     if (!first) return null;
@@ -172,7 +162,6 @@
 
   function wrapTracker(w) {
     w = winOf(w);
-    noteTestTraffic(w);
     var orig = w.trackPurebaricEvent;
     if (typeof orig !== "function" || orig._pbTestWrapped) return;
     var wrapped = function (name, params) {
@@ -187,7 +176,6 @@
     doc = doc || w.document;
     submitted = false;
     lastField = "";
-    noteTestTraffic(w);
     wrapTracker(w);
     if (!doc) return;
     function onEv(e) {
@@ -210,11 +198,8 @@
 
   return {
     START_FLAG: START_FLAG,
-    TEST_FLAG: TEST_FLAG,
     isRealField: isRealField,
     fieldName: fieldName,
-    noteTestTraffic: noteTestTraffic,
-    isTestTraffic: isTestTraffic,
     hasV2Start: hasV2Start,
     maybeStart: maybeStart,
     maybeAbandon: maybeAbandon,

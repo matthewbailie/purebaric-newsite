@@ -93,7 +93,8 @@ function makeHarness(opts = {}) {
   };
 
   let prefill = null;
-  const windowObj = { PurebaricRentalDates: rentalDates };
+  // Test-exclusion R11: convert checks the shared test-record rule first.
+  const windowObj = { PurebaricRentalDates: rentalDates, PurebaricAdminUtils: require("../admin-utils.js") };
   const ctx = {
     window: windowObj,
     document,

@@ -3,7 +3,7 @@
 // contact-form rows written before this change are read through normalizeLead() and never rewritten
 // on a read (R3: list reads never write). History stores field names, never values (R6).
 const crypto = require("crypto");
-const { isStoredInternalLead } = require("./internal-lead");
+const { isStoredInternalLead, isPossibleTest } = require("./internal-lead");
 
 const TZ = "America/Denver";
 // Rows saved before the Leads release have no followUpOn. Only those that arrived on or after this literal day
@@ -138,6 +138,8 @@ function normalizeLead(row) {
     topic: String(row.topic || ""),
     sourcePage: String(landing || ""),
     internal: isStoredInternalLead(row),
+    // "Possible test" tag (test-exclusion R6/R10): looks like a test, still counts until he marks it.
+    possibleTest: !isStoredInternalLead(row) && isPossibleTest(row),
     createdAt,
     firstContactAt,
     status,
@@ -325,6 +327,13 @@ function applyFormMessage(rows, incoming, { nowMs = Date.now(), customers = [], 
   if (match) {
     const cur = normalizeLead(match);
     const lead = { ...match, messages: [...cur.messages, msg], message: match.message || msg.text, updatedAt: nowIso };
+    // A test message from a lead already in Leads carries the test flag onto that lead, or the lead would
+    // count as real (test-exclusion R9/R10). It never goes the other way: a real message cannot un-flag a
+    // test lead, and Matthew's own choice (internalSource "admin") stands.
+    if (incoming.internal === true && match.internalSource !== "admin" && match.internal !== true) {
+      lead.internal = true;
+      lead.internalSource = incoming.internalSource || "internal_flag";
+    }
     const history = [];
     if (cur.status === "archived") {
       lead.status = "active";
@@ -479,9 +488,10 @@ function isDue(lead, today) {
 function dueCount(leads, today) {
   return (leads || []).filter((l) => isDue(l, today)).length;
 }
+// View counts leave out test records (test-exclusion R7); `internal` is isStoredInternalLead (normalizeLead).
 function viewCounts(leads) {
   const c = { active: 0, archived: 0, converted: 0, not_real: 0 };
-  for (const l of leads || []) if (c[l.status] != null) c[l.status]++;
+  for (const l of leads || []) if (c[l.status] != null && !l.internal) c[l.status]++;
   return c;
 }
 function matchesSearch(lead, q) {
