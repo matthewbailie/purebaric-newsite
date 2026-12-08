@@ -16,6 +16,7 @@ test("privacy.html has the required combined-version phrases", () => {
     "expires after 90 days",
     "If you send a request, we also note on it which of those two groups you were in.",
     "Meta (Facebook), through its pixel",
+    "OpenAI (ChatGPT ads), through its pixel, unless you opt out, so we can measure whether our ChatGPT ads led to a request. It doesn't receive your name, email, phone, address, ZIP, city, or the contents of your messages.",
   ]) assert.ok(text.includes(s), s);
 });
 
@@ -26,7 +27,7 @@ test("privacy.html has none of the retired wording", () => {
 
 test("privacy.html carries Version A + Option B word for word, in order", () => {
   const parts = [
-    "We honor Global Privacy Control and Do Not Track. If your browser sends either signal, or you turn off analytics on this device, Google Analytics and the Meta (Facebook) pixel don't load at all.",
+    "We honor Global Privacy Control and Do Not Track. If your browser sends either signal, or you turn off analytics on this device, Google Analytics, the Meta (Facebook) pixel, and the OpenAI (ChatGPT ads) pixel don't load at all.",
     "To learn which ads, searches, or websites bring people to us, this site also keeps a note in your own browser (local storage) of how you first arrived: the campaign tags and ad click codes in the link you followed, the website that sent you, the first page you saw, and when. It holds no name, contact details, address, or health information, and it expires after 90 days. It reaches us only if you send a request, join the waitlist, or send us a message, together with that submission. With a request, we also note whether you used a phone or a computer. It isn't created or sent when your browser sends Global Privacy Control or Do Not Track, or when you turn off analytics or personalization, and turning off analytics also erases it.",
     "We may use the Meta pixel to show our own ads again, on Facebook and Instagram, to people who've visited our site. If your browser sends Global Privacy Control or Do Not Track, or you turn off analytics on this device, the pixel doesn't load and you won't be included. Purebaric does not send names, email addresses, phone numbers, addresses, ZIP codes, health information, notes, or form contents to Google Analytics or Google Ads.",
     "If you send a request, we also note on it which of those two groups you were in. None of this is kept or sent if you turn off analytics or personalization, or if your browser sends Global Privacy Control or Do Not Track.",

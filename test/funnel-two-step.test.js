@@ -160,9 +160,10 @@ test("step 1 is ZIP and contact only; address, date and optional answers are on 
   assert.match(leadBranch, /startDate:/);
 });
 
-test("business savings count the waived fee, and the homepage carries the chamber", () => {
-  assert.match(bookHtml, /money\(\(BASE_BIZ-r\)\*m\+\(BF\?BF_OFF\+BIZ_FEE:0\)\)/);
+test("business savings are the term discount only, and the homepage carries the chamber", () => {
+  assert.match(bookHtml, /money\(\(BASE_BIZ-r\)\*m\)/);
+  assert.doesNotMatch(bookHtml, /BF_OFF/);
   assert.match(indexHtml, /&chamber=sitting/);
   assert.match(bookHtml, /get\('chamber'\)/);
-  assert.match(read("business.html"), /<a href="\/book\?type=business" style="color:#e0b9a8/);
+  assert.match(read("business.html"), /href="\/book\?type=business"/);
 });

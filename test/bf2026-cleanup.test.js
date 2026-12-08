@@ -25,15 +25,13 @@ test("index.html: the promo band copy is still visible, with no class or CSS tha
   assert.match(html, /trackPurebaricEvent\?\.\('promo_signup',\{source:'homepage'\}\)/);
 });
 
-test("other pages: the inert bf2026 block is gone except where booking or price logic still reads it", () => {
-  const keep = new Set(["book.html", "pricing.html", "business.html"]);
+test("other pages: the inert bf2026 block is gone from every public page", () => {
   // admin.html labels past Black Friday bookings (b.promo) and is not a public page; it stays.
   const skip = new Set(["admin.html"]);
   const pages = fs.readdirSync(root).filter((f) => f.endsWith(".html")).concat(fs.readdirSync(path.join(root, "hyperbaric-chamber-rental")).filter((f) => f.endsWith(".html")).map((f) => "hyperbaric-chamber-rental/" + f));
   for (const f of pages) {
     const s = read(f);
     if (skip.has(f)) continue;
-    if (keep.has(f)) { assert.ok(s.includes('id="bfBanner"'), f + " left as is (follow-up)"); continue; }
     for (const t of ["bfBanner", "PB_BF", "bf-only", "bf-on", "bf2026", "Black Friday"]) assert.ok(!s.includes(t), `${f}: ${t}`);
   }
 });
