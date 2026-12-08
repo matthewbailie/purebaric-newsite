@@ -218,8 +218,18 @@
     toastMarked: 'Marked as test.', toastCounting: 'Counting again.', toastFailed: "Couldn't save that. Try again.", // S11
     historyMarked: 'Marked as test', historyReal: 'Marked as real', // S12 (admin only: lead history lines)
   };
-  // Promotions list (spec R4/R7): test sign-ups are not on the list Matthew counts or copies emails from.
-  function realPromoSubscribers(rows) { return (Array.isArray(rows) ? rows : []).filter((r) => r && !isStoredInternalLead(r)); }
+  // Promotions list (spec R4/R7, R6 PO ruling Dec 7, 10:10 PM MT): test sign-ups are not on the list
+  // Matthew counts or copies emails from. Drop a row only when r.internal === true, or when the row has
+  // no stored flag and the email is the owner's own (any Gmail dot/+tag form). An unflagged row keeps
+  // counting even when its name or email looks like a test (today every promo row counts, main
+  // admin.html:6197), and internal:false always counts.
+  function isPromoTest(rec) {
+    const r = rec || {};
+    if (r.internal === true) return true;
+    if (typeof r.internal === "boolean") return false;
+    return isOwnerEmail(r.email);
+  }
+  function realPromoSubscribers(rows) { return (Array.isArray(rows) ? rows : []).filter((r) => r && !isPromoTest(r)); }
   function promoCount(rows) { return realPromoSubscribers(rows).length; }
   const TEST_FILTER = 'test-records';
   const POSSIBLE_FILTER = 'possible-tests';
@@ -300,5 +310,5 @@
     return { real, internal, count: real.length };
   }
 
-  return { matchesSearch, orderByKeys, customerKey, findCustomerFor, escapeHtml, formatContactSubmitted, formatContactList, contactMailtoHref, contactTelHref, isInternalLead, isStoredInternalLead, isPossibleTest, isOwnerEmail, legacyInternalMatch, homeCounts, waitlistQueue, realPromoSubscribers, promoCount, TEST_RULE_RELEASE_AT, TEST_STRINGS, TEST_FILTER, POSSIBLE_FILTER, isPossibleTestRow, testListView, testToggleHtml, possibleTagHtml, testDetailHtml, convertDisabledAttr, unfinishedStep1Leads, UNFINISHED_STEP1_FILTER, UNFINISHED_STEP1_LABEL };
+  return { matchesSearch, orderByKeys, customerKey, findCustomerFor, escapeHtml, formatContactSubmitted, formatContactList, contactMailtoHref, contactTelHref, isInternalLead, isStoredInternalLead, isPossibleTest, isOwnerEmail, legacyInternalMatch, homeCounts, waitlistQueue, realPromoSubscribers, promoCount, isPromoTest, TEST_RULE_RELEASE_AT, TEST_STRINGS, TEST_FILTER, POSSIBLE_FILTER, isPossibleTestRow, testListView, testToggleHtml, possibleTagHtml, testDetailHtml, convertDisabledAttr, unfinishedStep1Leads, UNFINISHED_STEP1_FILTER, UNFINISHED_STEP1_LABEL };
 });

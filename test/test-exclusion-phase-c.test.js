@@ -271,3 +271,64 @@ test("the phone menu opens on a cold load of Bookings, Waitlist and Leads, loade
     }
   }
 });
+
+// ───────── Promo sign-ups follow the old-rows rule (PO ruling Dec 7, 10:10 PM MT; spec R6) ─────────
+// Today every promo row counts (main admin.html:6197): promo rows from before the release have no
+// marker, so an unflagged pre-release row keeps counting even when the name or email looks like a
+// test. The only exception is the owner's own email (any Gmail dot/+tag form). After the release:
+// explicit flag; "Possible test" never changes a count.
+const PROMO_RELEASE = "2026-12-08T07:00:00.000Z";
+const promoRow = (email, createdAt, over = {}) => ({ id: email, email, name: "", source: "homepage", createdAt: D(createdAt), ...over });
+const PRE = "2026-12-05T17:00:00Z"; const POST = "2026-12-10T17:00:00Z";
+const emails = (rows) => U.realPromoSubscribers(rows, { releaseAt: PROMO_RELEASE }).map((p) => p.email);
+
+test("promo (a): a pre-release unflagged promo with a test-looking name/email still counts and is in Copy all emails", () => {
+  const rows = [
+    promoRow("a@example.com", PRE),
+    promoRow("tester@example.com", PRE, { name: "TEST Weekly" }),
+    promoRow("test.me@example.com", PRE),
+    { id: "n", email: "no.date@example.com", name: "Test Person" }, // no readable date: grandfathered like a pre-release row
+  ];
+  assert.equal(U.promoCount(rows, { releaseAt: PROMO_RELEASE }), 4);
+  assert.deepEqual(emails(rows), ["a@example.com", "tester@example.com", "test.me@example.com", "no.date@example.com"]);
+});
+
+test("promo (b): a pre-release owner-email promo row is excluded from count, rows and Copy all emails", () => {
+  const rows = [
+    promoRow("a@example.com", PRE),
+    promoRow("matthewbailie@gmail.com", PRE),
+    promoRow("Matthew.Bailie+promo@gmail.com", PRE),
+    promoRow("testa@example.com", PRE),
+  ];
+  assert.equal(U.promoCount(rows, { releaseAt: PROMO_RELEASE }), 2);
+  assert.deepEqual(emails(rows), ["a@example.com", "testa@example.com"]);
+});
+
+test("promo (c): a post-release flagged test promo is excluded; a post-release unflagged test-looking promo still counts", () => {
+  const rows = [
+    promoRow("a@example.com", PRE),
+    promoRow("pbtest@example.com", POST, { internal: true, internalSource: "pbtest" }),
+    promoRow("preview@example.com", POST, { internal: true, internalSource: "host" }),
+    promoRow("looks-like@test-site.com", POST, { name: "TEST", internal: false, internalSource: "" }),
+    promoRow("post-owner@example.com", POST, { internal: false, internalSource: "" }),
+  ];
+  assert.equal(U.promoCount(rows, { releaseAt: PROMO_RELEASE }), 3);
+  assert.deepEqual(emails(rows), ["a@example.com", "looks-like@test-site.com", "post-owner@example.com"]);
+  // A post-release owner-email sign-up is written with an explicit flag, so it is excluded.
+  const flaggedOwner = promoRow("matthewbailie@gmail.com", POST, { internal: true, internalSource: "owner_email" });
+  assert.equal(U.promoCount([...rows, flaggedOwner], { releaseAt: PROMO_RELEASE }), 3);
+});
+
+test("promo design QA: an old unflagged test.x@example.com still counts, an old unflagged owner-email row drops, a row with internal:false counts", () => {
+  const old = "2026-11-20T17:00:00Z";
+  const testX = promoRow("test.x@example.com", old);
+  const owner = promoRow("matthewbailie@gmail.com", old);
+  const cleared = promoRow("cleared@example.com", POST, { internal: false, internalSource: "admin" });
+  const flagged = promoRow("flagged@example.com", POST, { internal: true, internalSource: "pbtest" });
+  const list = U.realPromoSubscribers([testX, owner, cleared, flagged]).map((p) => p.email); // rows and Copy all emails read this list
+  assert.deepEqual(list, ["test.x@example.com", "cleared@example.com"]);
+  assert.equal(U.promoCount([testX, owner, cleared, flagged]), 2);
+  assert.equal(U.promoCount([testX]), 1, "old unflagged test.x@example.com still counts");
+  assert.equal(U.promoCount([owner]), 0, "old unflagged owner-email row drops");
+  assert.equal(U.promoCount([cleared]), 1, "internal:false counts");
+});
