@@ -138,7 +138,7 @@ exports.handler = async (event, context) => {
       if (typeof body.internal === "boolean") { // R9 Mark as test / Not a test
         const next = { ...row, ...IL.adminMarkPatch(body.internal, new Date(nowMs).toISOString()), updatedAt: new Date(nowMs).toISOString() };
         await storage.putContactRecord(next);
-        await history(id, body.internal ? "Marked as test" : "Marked not a test", by);
+        await history(id, body.internal ? IL.HISTORY_MARKED_TEST : IL.HISTORY_MARKED_REAL, by);
         return json(200, { lead: L.normalizeLead(next) });
       }
       if ("doNotContact" in body) {

@@ -28,6 +28,7 @@ const SPEC_STRINGS = {
   S9: ["This is marked as a test, so it can't become a rental. Tap Not a test first if it's real."],
   S10: ["Test records", "Possible tests"],
   S11: ["Marked as test.", "Counting again.", "Couldn't save that. Try again."],
+  S12: ["Marked as test", "Marked as real"],
 };
 
 // In-memory store for the bookings / waitlist / reviews handlers.
@@ -97,7 +98,7 @@ test("admin can mark and unmark; explicit flag survives a later save; 401 withou
   r = await call(contacts.handler, "PATCH", "/api/admin/contacts/ld-c", { internal: false });
   assert.equal(r.body.lead.internal, false);
   assert.equal(r.body.lead.possibleTest, false, "Not a test: no Possible test tag");
-  assert.ok(mem.db.history.some((h) => h.leadId === "ld-c" && h.text === "Marked not a test"));
+  assert.ok(mem.db.history.some((h) => h.leadId === "ld-c" && h.text === "Marked as real"));
   const { contacts: c401 } = loadLeadHandlers(mem, { authorized: false });
   r = await call(c401.handler, "PATCH", "/api/admin/contacts/ld-c", { internal: true });
   assert.equal(r.status, 401);
@@ -211,7 +212,7 @@ test("a test record's detail disables convert and shows S9; every detail offers 
   assert.match(css, /\.lx \.btn-sm\.tx-btn, \.btn\.tx-btn\{min-height:44px;/);
 });
 
-test("S1-S11 strings are byte for byte the spec table, from one source", () => {
+test("S1-S12 strings are byte for byte the spec table, from one source", () => {
   const S = U.TEST_STRINGS;
   const got = {
     S1: [S.possibleTag], S2: [S.possibleNote], S3: [S.markBtn], S4: [S.unmarkBtn],
@@ -219,6 +220,7 @@ test("S1-S11 strings are byte for byte the spec table, from one source", () => {
     S6: [S.countConfirm.title, S.countConfirm.body, S.countConfirm.ok, S.countConfirm.cancel],
     S7: [S.show("N"), S.hide], S8: [S.empty], S9: [S.convertBlock], S10: [S.filterTests, S.filterPossible],
     S11: [S.toastMarked, S.toastCounting, S.toastFailed],
+    S12: [S.historyMarked, S.historyReal],
   };
   assert.deepEqual(got, SPEC_STRINGS);
   assert.equal(S.convertBlock, IL.TEST_RECORD_MESSAGE, "server 409 message = S9");

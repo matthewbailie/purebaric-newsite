@@ -108,6 +108,12 @@ async function launch() {
           await new Promise((r) => setTimeout(r, 50));
         }
       },
+      // A real pointer press and release at page coordinates: hit-testing decides what receives it.
+      async tap(x, y) {
+        await s("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
+        await s("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", clickCount: 1 });
+        await s("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "left", clickCount: 1 });
+      },
       async setWidth(w, h = height) { await s("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile: false }); },
       async screenshot(file, { viewportOnly = false } = {}) {
         if (viewportOnly) {

@@ -327,6 +327,13 @@ function applyFormMessage(rows, incoming, { nowMs = Date.now(), customers = [], 
   if (match) {
     const cur = normalizeLead(match);
     const lead = { ...match, messages: [...cur.messages, msg], message: match.message || msg.text, updatedAt: nowIso };
+    // A test message from a lead already in Leads carries the test flag onto that lead, or the lead would
+    // count as real (test-exclusion R9/R10). It never goes the other way: a real message cannot un-flag a
+    // test lead, and Matthew's own choice (internalSource "admin") stands.
+    if (incoming.internal === true && match.internalSource !== "admin" && match.internal !== true) {
+      lead.internal = true;
+      lead.internalSource = incoming.internalSource || "internal_flag";
+    }
     const history = [];
     if (cur.status === "archived") {
       lead.status = "active";

@@ -17,8 +17,10 @@
 
 const PROD_HOSTS = ["purebaric.com", "www.purebaric.com"];
 // Rows with no stored flag created before this instant keep the old name/email rule.
-// Set to the start of the release day (Dec 8, 2026, 00:00 America/Denver).
-const TEST_RULE_RELEASE_AT = "2026-12-08T07:00:00.000Z";
+// Stamped at build time by scripts/stamp-test-rule-release.js (first deploy: build time plus a short
+// margin; later deploys keep the live value), so there is nothing to edit at merge. The committed
+// test-rule-release.js is only a placeholder for local tests and previews of unstamped code.
+const TEST_RULE_RELEASE_AT = require("../../../test-rule-release.js").releaseAt;
 const INTERNAL_SOURCES = ["pbtest", "internal_flag", "owner_email", "host", "admin"];
 
 function isOwnerEmail(email) {
@@ -103,6 +105,9 @@ function isPossibleTest(rec = {}) {
 // Admin-only string S9 from the spec.
 const TEST_RECORD_MESSAGE = "This is marked as a test, so it can't become a rental. Tap Not a test first if it's real.";
 const TEST_RECORD_ERROR = { error: "test_record", message: TEST_RECORD_MESSAGE };
+// S12 (admin-only): the lead history lines for Mark as test / Not a test.
+const HISTORY_MARKED_TEST = "Marked as test";
+const HISTORY_MARKED_REAL = "Marked as real";
 
 // R9: Matthew's own Mark as test / Not a test. Only a real boolean changes anything; the source is
 // "admin" either way, so a Not a test row never shows "Possible test" again and no later submit undoes it.
@@ -112,7 +117,7 @@ function adminMarkPatch(value, nowIso = new Date().toISOString()) {
 }
 
 module.exports = {
-  TEST_RECORD_MESSAGE, TEST_RECORD_ERROR,
+  TEST_RECORD_MESSAGE, TEST_RECORD_ERROR, HISTORY_MARKED_TEST, HISTORY_MARKED_REAL,
   PROD_HOSTS, TEST_RULE_RELEASE_AT, INTERNAL_SOURCES,
   isOwnerEmail, legacyInternalMatch, isInternalLead, requestHost, isNonProductionHost, internalFields,
   isStoredInternalLead, isPossibleTest, adminMarkPatch,

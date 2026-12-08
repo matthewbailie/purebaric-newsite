@@ -73,6 +73,7 @@ if (location.hostname === 'localhost' || location.hostname === '127.0.0.1') { tr
 <script type="text/javascript" src="https://identity.netlify.com/v1/netlify-identity-widget.js"></script>
 <script src="/vendor/simplewebauthn-browser.js"></script>
 <script type="text/javascript" src="/rental-dates.js"></script>
+<script src="/test-rule-release.js"></script>
 <script src="/admin-utils.js"></script>
 <script src="/admin-leads.js"></script>
 <script src="/admin-okr-tree.js"></script>
@@ -6332,13 +6333,14 @@ The Purebaric team</textarea></div>
     const rows = document.getElementById('promoRows'), sum = document.getElementById('promoSummary'), copyBtn = document.getElementById('promoCopyBtn');
     try {
       const r = await api('/api/admin/promo-list');
-      _promo = r.subscribers || [];
+      // Test-exclusion R7: the list, the count and Copy all emails read real sign-ups only.
+      _promo = window.PurebaricAdminUtils.realPromoSubscribers(r.subscribers);
     } catch (e) {
       sum.innerHTML = `<strong style="color:#82402f;">Could not load the promotions list: ${escape(e.message)}</strong>`;
       rows.innerHTML = '';
       return;
     }
-    const n = _promo.length;
+    const n = window.PurebaricAdminUtils.promoCount(_promo);
     sum.innerHTML = `<strong>${n}</strong> ${n === 1 ? 'person' : 'people'} on the promotions list` + (n ? ` · newest added ${fmtDate(_promo[0].createdAt)}` : '');
     copyBtn.disabled = !n;
     rows.innerHTML = n ? _promo.map(p => `<tr>

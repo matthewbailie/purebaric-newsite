@@ -11,8 +11,8 @@
 
 const METRIC_SURFACES = [
   // ── Metrics (every one reads isStoredInternalLead) ──
-  { file: "admin.html", kind: "metric", fns: ["updateStats (Home cards via PurebaricAdminUtils.homeCounts)", "renderWaitlist (queue position via waitlistQueue)", "renderDashboard (PurebaricMetrics.overview)", "renderBookings (unfinishedStep1Leads)"], rule: "homeCounts" },
-  { file: "admin-utils.js", kind: "metric", fns: ["homeCounts", "waitlistQueue", "unfinishedStep1Leads", "isStoredInternalLead"], rule: "isStoredInternalLead" },
+  { file: "admin.html", kind: "metric", fns: ["updateStats (Home cards via PurebaricAdminUtils.homeCounts)", "renderWaitlist (queue position via waitlistQueue)", "renderDashboard (PurebaricMetrics.overview)", "renderBookings (unfinishedStep1Leads)", "loadPromoList (Promotions list count, rows and Copy all emails via PurebaricAdminUtils.realPromoSubscribers / promoCount)"], rule: "homeCounts" },
+  { file: "admin-utils.js", kind: "metric", fns: ["homeCounts", "waitlistQueue", "unfinishedStep1Leads", "promoCount", "realPromoSubscribers", "isStoredInternalLead"], rule: "isStoredInternalLead" },
   { file: "dashboard-metrics.js", kind: "metric", fns: ["overview().conversion (Request to rental, 90 days)"], rule: "isTestRecord" },
   { file: "admin-leads.js", kind: "metric", fns: ["counts (Leads view tabs)", "dueCount (Home: Leads to follow up)"], rule: "!l.internal" },
   { file: "netlify/functions/_lib/leads.js", kind: "metric", fns: ["normalizeLead().internal", "viewCounts", "dueCount"], rule: "isStoredInternalLead" },
@@ -26,7 +26,7 @@ const METRIC_SURFACES = [
 
   // ── Lists (rows shown with a tag; hidden by default in Phase B, R10) ──
   { file: "netlify/functions/admin-reviews.js", kind: "list", why: "Reviews list; the Pending reviews count is admin-utils homeCounts." },
-  { file: "netlify/functions/admin-promo-list.js", kind: "list", why: "Promotions list rows; promo-join now stores internal (R4). No count card today." },
+  { file: "netlify/functions/admin-promo-list.js", kind: "list", why: "Promotions list rows; promo-join stores internal (R4). The count and the copied emails are computed in the portal (admin.html loadPromoList via admin-utils promoCount / realPromoSubscribers, registered above)." },
   { file: "netlify/functions/admin-customers.js", kind: "list", why: "Customer cards are made by Matthew (Won't, lifecycle.md section 3)." },
   { file: "dashboard-charts.js", kind: "list", why: "Draws the series dashboard-metrics.js computes (rentals only)." },
 

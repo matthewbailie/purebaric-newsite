@@ -138,7 +138,11 @@
   // Used only to classify already-stored rows in memory; nothing is written back.
   // Write path: the explicit flag or the owner's own Gmail. A name/email containing "test" is not
   // flagged (test-exclusion R5); it can only be a "Possible test" (isPossibleTest).
-  const TEST_RULE_RELEASE_AT = "2026-12-08T07:00:00.000Z";
+  // Stamped at build time (scripts/stamp-test-rule-release.js); admin.html loads /test-rule-release.js first.
+  // The literal is only the fallback for local tests and pages that did not load the stamp.
+  const TEST_RULE_RELEASE_AT = (typeof module === 'object' && module.exports && typeof require === 'function')
+    ? require('./test-rule-release.js').releaseAt
+    : (typeof globalThis !== 'undefined' && globalThis.PB_TEST_RULE_RELEASE_AT) || "2026-12-08T07:00:00.000Z";
   function isOwnerEmail(email) {
     const e = String(email || "").trim().toLowerCase();
     if (!e) return false;
@@ -212,7 +216,11 @@
     convertBlock: "This is marked as a test, so it can't become a rental. Tap Not a test first if it's real.", // S9
     filterTests: 'Test records', filterPossible: 'Possible tests', // S10
     toastMarked: 'Marked as test.', toastCounting: 'Counting again.', toastFailed: "Couldn't save that. Try again.", // S11
+    historyMarked: 'Marked as test', historyReal: 'Marked as real', // S12 (admin only: lead history lines)
   };
+  // Promotions list (spec R4/R7): test sign-ups are not on the list Matthew counts or copies emails from.
+  function realPromoSubscribers(rows) { return (Array.isArray(rows) ? rows : []).filter((r) => r && !isStoredInternalLead(r)); }
+  function promoCount(rows) { return realPromoSubscribers(rows).length; }
   const TEST_FILTER = 'test-records';
   const POSSIBLE_FILTER = 'possible-tests';
   // A row that looks like a test but still counts (never a flagged row).
@@ -292,5 +300,5 @@
     return { real, internal, count: real.length };
   }
 
-  return { matchesSearch, orderByKeys, customerKey, findCustomerFor, escapeHtml, formatContactSubmitted, formatContactList, contactMailtoHref, contactTelHref, isInternalLead, isStoredInternalLead, isPossibleTest, isOwnerEmail, legacyInternalMatch, homeCounts, waitlistQueue, TEST_RULE_RELEASE_AT, TEST_STRINGS, TEST_FILTER, POSSIBLE_FILTER, isPossibleTestRow, testListView, testToggleHtml, possibleTagHtml, testDetailHtml, convertDisabledAttr, unfinishedStep1Leads, UNFINISHED_STEP1_FILTER, UNFINISHED_STEP1_LABEL };
+  return { matchesSearch, orderByKeys, customerKey, findCustomerFor, escapeHtml, formatContactSubmitted, formatContactList, contactMailtoHref, contactTelHref, isInternalLead, isStoredInternalLead, isPossibleTest, isOwnerEmail, legacyInternalMatch, homeCounts, waitlistQueue, realPromoSubscribers, promoCount, TEST_RULE_RELEASE_AT, TEST_STRINGS, TEST_FILTER, POSSIBLE_FILTER, isPossibleTestRow, testListView, testToggleHtml, possibleTagHtml, testDetailHtml, convertDisabledAttr, unfinishedStep1Leads, UNFINISHED_STEP1_FILTER, UNFINISHED_STEP1_LABEL };
 });

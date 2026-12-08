@@ -12,13 +12,13 @@ const mt = (day, hm = "10:00") => new Date(Date.parse(`${day}T${hm}:00-07:00`)).
 
 function seed() {
   const b = (id, first, last, created, over = {}) => ({ id, firstName: first, lastName: last, email: "", phone: "", city: "Lehi", zip: "84043", status: "new", bookingMode: "book",
-    createdAt: created, months: 1, chamberStyle: "lying", internal: false, internalSource: "", ...over });
+    createdAt: created, chamberStyle: "lying", internal: false, internalSource: "", ...over });
   const bookings = [
     b("bk-a", "A.", "Q.", mt("2026-12-05"), { startDate: "2027-01-12", endDate: "2027-04-12", rentalLength: "1 month", leadSource: { channel: "Organic search" } }),
-    b("bk-b", "M.", "T.", mt("2026-12-06", "09:30"), { startDate: "2027-01-15", endDate: "2027-07-15", leadSource: { channel: "Facebook Marketplace" } }),
+    b("bk-b", "M.", "T.", mt("2026-12-06", "09:30"), { startDate: "2027-01-15", endDate: "2027-07-15", rentalLength: "6 months", leadSource: { channel: "Facebook Marketplace" } }),
     b("bk-c", "R.", "K.", mt("2026-12-06", "12:00"), { status: "lead", bookingMode: "lead", city: "Saratoga Springs", zip: "84045", rentalLength: "1 month", leadSource: { channel: "Referral" } }),
     b("bk-d", "TEST", "", mt("2026-12-07", "10:00"), { startDate: "2027-01-20", endDate: "2027-02-20", rentalLength: "1 month", leadSource: { channel: "Direct" } }),
-    b("bk-e", "TEST", "Weekly", mt("2026-12-07", "07:06"), { startDate: "2026-12-08", endDate: "2027-04-08", internal: true, internalSource: "pbtest", leadSource: { channel: "Direct" } }),
+    b("bk-e", "TEST", "Weekly", mt("2026-12-07", "07:06"), { startDate: "2026-12-08", endDate: "2027-04-08", rentalLength: "4 months", internal: true, internalSource: "pbtest", leadSource: { channel: "Direct" } }),
   ];
   const w = (id, name, created, over = {}) => ({ id, name, email: "", phone: "", zip: "84043", status: "queued", createdAt: created, internal: false, internalSource: "", ...over });
   const waitlist = [
@@ -31,7 +31,12 @@ function seed() {
     { id: "ld-c", name: "TEST", customerType: "home", createdAt: mt("2026-12-06"), firstContactAt: mt("2026-12-06"), followUpOn: "2026-12-08", topic: "General", message: "", internal: false, internalSource: "" },
     { id: "ld-d", origin: "manual", manual: true, name: "TEST Lead", type: "home", channel: "email", createdAt: mt("2026-12-06", "11:00"), firstContactAt: mt("2026-12-06", "11:00"), followUpOn: "2026-12-08", status: "active", internal: true, internalSource: "pbtest" },
   ];
-  return { bookings, waitlist, contacts };
+  const pr = (email, created, over = {}) => ({ id: email, email, name: "", source: "homepage", createdAt: created, internal: false, internalSource: "", ...over });
+  const promo = [
+    pr("a@example.com", mt("2026-12-03")), pr("b@example.com", mt("2026-12-05"), { source: "waitlist" }),
+    pr("tester@example.com", mt("2026-12-07"), { internal: true, internalSource: "pbtest" }),
+  ];
+  return { bookings, waitlist, contacts, promo };
 }
 const CHAMBERS = [{ id: "ch1", name: "Lying chamber A (fake)", type: "lying", status: "active" }];
 const IDENTITY_STUB = `(function(){var h={};var user={email:'owner@example.com',user_metadata:{full_name:'Owner'},jwt:async function(){return 'fixture'},token:{access_token:'fixture'}};
@@ -64,6 +69,7 @@ async function startFixture() {
     if (m.bookingsEmptyBody && p === "/api/admin/bookings") return { status: 200, body: {} };
     if (p === "/api/admin/bookings" && m.noTestBookings) return { status: 200, body: { bookings: f.db.bookings.filter((b) => !IL.isStoredInternalLead(b)) } };
     if (p === "/api/admin/bookings") { if (m.bookingsError) return { status: 500, body: {} }; if (m.bookingsLoading) return null; return { status: 200, body: { bookings: f.db.bookings } }; }
+    if (p === "/api/admin/promo-list") return { status: 200, body: { subscribers: f.db.promo } };
     if (p === "/api/admin/waitlist") return { status: 200, body: { waitlist: f.db.waitlist } };
     if (p === "/api/admin/chambers") return { status: 200, body: { chambers: CHAMBERS } };
     if (p === "/api/admin/rentals") return { status: 200, body: { rentals: [] } };
