@@ -12,6 +12,8 @@ const read = (p) => fs.readFileSync(path.join(root, p), "utf8");
 
 const LEAD =
   "Salt Lake area clinics charge about $95 a session on average. That's around $1,900 for 20 sessions or $3,800 for 40. Renting a chamber from us is $729 for one month, and it stays in your home the whole time.";
+const LEAD_HOME =
+  "A session at a Salt Lake area clinic costs about $95 on average. A session at home with Purebaric works out to about $8 on a 12-month rental, and the chamber stays in your home the whole time, with no per-session fees.";
 const HEADING = "A chamber at home, or the clinic";
 const LABEL = "Salt Lake Area Hyperbaric Clinics";
 const SUB_CLINIC = "a session on average";
@@ -24,14 +26,14 @@ const LI_ANNUAL = 'A 12-month rental is $<span id="cmpAnnual">6,348</span> total
 // [file, id, exact new string]
 const NEW = [
   ["index.html", "row 1", `<h2>${HEADING}</h2>`],
-  ["index.html", "row 2", `<p class="lead">${LEAD}</p>`],
+  ["index.html", "row 2", `<p class="lead">${LEAD_HOME}</p>`],
   ["index.html", "row 3", `<div class="tag">${LABEL}</div>`],
   ["index.html", "row 4", '<div class="big">About $95</div>'],
   ["index.html", "row 5", `<div class="sub">${SUB_CLINIC}</div>`],
   ["index.html", "row 6", `<li>Drive to the clinic</li><li>Stick to their hours</li><li>Pay per visit</li><li>${LI_CLINIC}</li>`],
-  ["index.html", "row 7", '<div class="big">$729<small style="font-size:14px;color:var(--muted);font-weight:500"> a month</small></div>'],
-  ["index.html", "row 8", `<div class="sub">${SUB_HOME}</div>`],
-  ["index.html", "row 9", LI_HOME_A + "<li>" + LI_ANNUAL],
+  ["index.html", "row 7", '<div class="big">About $8<small style="font-size:14px;color:var(--muted);font-weight:500"> a session</small></div>'],
+  ["index.html", "row 8", '<div class="sub">on a 12-month home rental at $529 a month</div>'],
+  ["index.html", "row 9", LI_HOME_A + '<li>12-month rental: $<span id="cmpAnnual">6,348</span> total</li>'],
   ["pricing.html", "row 16", `<h2>${HEADING}</h2>`],
   ["pricing.html", "row 17", `<p>${LEAD}</p>`],
   ["pricing.html", "row 18", `<div class="tag">${LABEL}</div>`],
@@ -83,15 +85,21 @@ test("key strings: label, about $95, $1,900 for 20, $3,800 for 40, lead ending, 
   for (const file of ["index.html", "pricing.html"]) {
     const html = read(file);
     assert.ok(html.includes(LABEL), `${file} label`);
-    assert.ok(html.includes("about $95 a session"), `${file} about $95`);
     assert.ok(html.includes("$1,900 for 20 sessions"), `${file} $1,900`);
     assert.ok(html.includes("$3,800 for 40"), `${file} $3,800`);
-    assert.ok(html.includes("$729 for one month, and it stays in your home the whole time."), `${file} lead ending`);
-    assert.ok(html.includes("total, or under $9 a session</li>"), `${file} 12-month line`);
     assert.doesNotMatch(html, /twice a day/i, `${file} twice a day`);
     assert.doesNotMatch(html, /up to twice a day/i);
   }
-  assert.match(read("index.html"), /stays in your home the whole time\.<\/p>/);
+  // Homepage (Matthew, Dec 11 2026): per-session comparison, about $8 at home vs about $95 clinic.
+  const home = read("index.html");
+  assert.ok(home.includes("about $95 on average"), "index about $95");
+  assert.ok(home.includes("about $8 on a 12-month rental"), "index about $8");
+  assert.ok(home.includes("No credit card needed to submit a request. We confirm availability before collecting a deposit."), "index no credit card");
+  assert.match(home, /stays in your home the whole time, with no per-session fees\.<\/p>/);
+  const pricing = read("pricing.html");
+  assert.ok(pricing.includes("about $95 a session"), "pricing about $95");
+  assert.ok(pricing.includes("$729 for one month, and it stays in your home the whole time."), "pricing lead ending");
+  assert.ok(pricing.includes("total, or under $9 a session</li>"), "pricing 12-month line");
 });
 
 test("no em dashes or exclamation marks in the new comparison copy", () => {
