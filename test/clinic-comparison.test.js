@@ -1,6 +1,6 @@
-// Clinic comparison on / and /pricing, from Demand Gen's signed copy
-// (copy/homepage-clinic-fix-2026-12-02.md, sha8 e1addaa1, Final Dec 2 12:53 AM MT).
-// Scope: homepage and /pricing comparison only. Strings are byte-exact.
+// Clinic comparison on / and /pricing. Value-led rewrite (Matthew, Dec 11-12 2026); the clinic label,
+// no-clinic-names rule and about-$95 figure come from Demand Gen's earlier signed copy (sha8 e1addaa1).
+// NEEDS Demand Gen and Proof-reader sign-off plus Matthew's yes before merge. Strings are byte-exact.
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("fs");
@@ -10,42 +10,42 @@ const defaults = require("../pricing-defaults.js");
 const root = path.join(__dirname, "..");
 const read = (p) => fs.readFileSync(path.join(root, p), "utf8");
 
-const LEAD =
-  "Salt Lake area clinics charge about $95 a session on average. That's around $1,900 for 20 sessions or $3,800 for 40. Renting a chamber from us is $729 for one month, and it stays in your home the whole time.";
-const LEAD_HOME =
-  "A session at a Salt Lake area clinic costs about $95 on average. A session at home with Purebaric works out to about $8 on a 12-month rental, and the chamber stays in your home the whole time, with no per-session fees.";
 const HEADING = "A chamber at home, or the clinic";
 const LABEL = "Salt Lake Area Hyperbaric Clinics";
 const SUB_CLINIC = "a session on average";
-const LI_CLINIC = "About $1,900 for 20 sessions, or $3,800 for 40";
-const SUB_HOME = "on a 1-month rental. It's $529 a month on a 12-month term.";
-const UNDER9 = ", or under $9 a session";
-const LI_HOME_A = "<li>1.5 ATA chamber in your home</li><li>Use it on your own schedule</li><li>No per-session fees</li>";
-const LI_ANNUAL = 'A 12-month rental is $<span id="cmpAnnual">6,348</span> total' + UNDER9 + "</li>";
+const LI_CLINIC = "About $1,900 a month at 20 sessions, or $2,850 at 30";
+// Value-led comparison (Matthew, Dec 11 and Dec 12 2026): unlimited use, own schedule, no driving,
+// per-session cost at a realistic 20-30 sessions a month next to the clinic's about $95.
+const LEAD =
+  'Unlimited use at home, on your own schedule, with no driving. At 20 to 30 sessions a month, a 12-month rental works out to about $<span id="cmpPs30">18</span> to $<span id="cmpPs20">27</span> a session. Salt Lake area clinics average about $95 a session.';
+const LI_HOME =
+  "<li>Unlimited use, with no per-session fees</li><li>Use it on your own schedule</li><li>No driving: a 1.5 ATA chamber that stays in your home</li>";
 
 // [file, id, exact new string]
-const NEW = [
-  ["index.html", "row 1", `<h2>${HEADING}</h2>`],
-  ["index.html", "row 2", `<p class="lead">${LEAD_HOME}</p>`],
-  ["index.html", "row 3", `<div class="tag">${LABEL}</div>`],
-  ["index.html", "row 4", '<div class="big">About $95</div>'],
-  ["index.html", "row 5", `<div class="sub">${SUB_CLINIC}</div>`],
-  ["index.html", "row 6", `<li>Drive to the clinic</li><li>Stick to their hours</li><li>Pay per visit</li><li>${LI_CLINIC}</li>`],
-  ["index.html", "row 7", '<div class="big">About $8<small style="font-size:14px;color:var(--muted);font-weight:500"> a session</small></div>'],
-  ["index.html", "row 8", '<div class="sub">on a 12-month home rental at $529 a month</div>'],
-  ["index.html", "row 9", LI_HOME_A + '<li>12-month rental: $<span id="cmpAnnual">6,348</span> total</li>'],
-  ["pricing.html", "row 16", `<h2>${HEADING}</h2>`],
-  ["pricing.html", "row 17", `<p>${LEAD}</p>`],
-  ["pricing.html", "row 18", `<div class="tag">${LABEL}</div>`],
-  ["pricing.html", "row 19", '<div class="big">About $95</div>'],
-  ["pricing.html", "row 20", `<div class="sub">${SUB_CLINIC}</div>`],
-  ["pricing.html", "row 21", `<li>${LI_CLINIC}</li>`],
-  ["pricing.html", "row 22", '<div class="big">$729<small> a month</small></div>'],
-  ["pricing.html", "row 23", `<div class="sub">${SUB_HOME}</div>`],
-  ["pricing.html", "row 24", LI_HOME_A + "<li>" + LI_ANNUAL],
-];
+const NEW = [];
+for (const file of ["index.html", "pricing.html"]) {
+  NEW.push([file, "heading", "<h2>" + HEADING + "</h2>"]);
+  NEW.push([file, "lead", LEAD]);
+  NEW.push([file, "label", `<div class="tag">${LABEL}</div>`]);
+  NEW.push([file, "clinic big", '<div class="big">About $95</div>']);
+  NEW.push([file, "clinic sub", `<div class="sub">${SUB_CLINIC}</div>`]);
+  NEW.push([file, "clinic list", `<li>Drive to the clinic</li><li>Stick to their hours</li><li>Pay per visit</li><li>${LI_CLINIC}</li>`]);
+  NEW.push([file, "home big", '<div class="big">$<span id="cmpPs30b">18</span> to $<span id="cmpPs20b">27</span>']);
+  NEW.push([file, "home sub", 'at 30 or 20 sessions a month, on a 12-month rental at $<span id="cmpMo">529</span> a month</div>']);
+  NEW.push([file, "home list", LI_HOME]);
+  NEW.push([file, "home save", '$<span id="cmpMo2">529</span> a month flat, about $<span id="cmpSave20">1,371</span> to $<span id="cmpSave30">2,321</span> a month less than clinic visits at the same pace']);
+  NEW.push([file, "1-month note", 'On a 1-month rental ($<span id="cmpP1">729</span>) it is about $<span id="cmpP1Ps30">25</span> to $<span id="cmpP1Ps20">37</span> a session at the same pace.']);
+}
 
 const OLD = [
+  ["index.html", "about $8"],
+  ["index.html", "About $8"],
+  ["index.html", "under $9"],
+  ["pricing.html", "under $9 a session"],
+  ["pricing.html", "$3,800 for 40"],
+  ["index.html", "$3,800 for 40"],
+  ["pricing.html", 'id="cmpAnnual"'],
+  ["index.html", 'id="cmpAnnual"'],
   ["index.html", "Huge savings and convenience"],
   ["index.html", "A month at home costs less than six clinic sessions."],
   ["index.html", "Salt Lake-area hyperbaric clinic"],
@@ -81,25 +81,14 @@ test("old comparison strings are gone from / and /pricing", () => {
   }
 });
 
-test("key strings: label, about $95, $1,900 for 20, $3,800 for 40, lead ending, 12-month line", () => {
+test("no twice-a-day or medical wording in the comparison pages", () => {
   for (const file of ["index.html", "pricing.html"]) {
     const html = read(file);
-    assert.ok(html.includes(LABEL), `${file} label`);
-    assert.ok(html.includes("$1,900 for 20 sessions"), `${file} $1,900`);
-    assert.ok(html.includes("$3,800 for 40"), `${file} $3,800`);
     assert.doesNotMatch(html, /twice a day/i, `${file} twice a day`);
-    assert.doesNotMatch(html, /up to twice a day/i);
+    assert.doesNotMatch(html, /two sessions a day/i, `${file} two sessions a day`);
   }
-  // Homepage (Matthew, Dec 11 2026): per-session comparison, about $8 at home vs about $95 clinic.
   const home = read("index.html");
-  assert.ok(home.includes("about $95 on average"), "index about $95");
-  assert.ok(home.includes("about $8 on a 12-month rental"), "index about $8");
   assert.ok(home.includes("No credit card needed to submit a request. We confirm availability before collecting a deposit."), "index no credit card");
-  assert.match(home, /stays in your home the whole time, with no per-session fees\.<\/p>/);
-  const pricing = read("pricing.html");
-  assert.ok(pricing.includes("about $95 a session"), "pricing about $95");
-  assert.ok(pricing.includes("$729 for one month, and it stays in your home the whole time."), "pricing lead ending");
-  assert.ok(pricing.includes("total, or under $9 a session</li>"), "pricing 12-month line");
 });
 
 test("no em dashes or exclamation marks in the new comparison copy", () => {
@@ -108,15 +97,47 @@ test("no em dashes or exclamation marks in the new comparison copy", () => {
   }
 });
 
-test("$729, $529 and the $6,348 year match the shared pricing table", () => {
-  assert.equal(defaults.months[1], 729);
-  assert.equal(defaults.months[12], 529);
-  assert.equal(defaults.months[12] * 12, 6348);
-  // $529 / 60 days and $6,348 / 730 sessions are both under $9.
-  assert.ok(defaults.months[12] / 60 < 9);
-  assert.ok((defaults.months[12] * 12) / 730 < 9);
+// Sanity check (standing rule, Matthew Dec 12 2026): Purebaric must never look more expensive or less
+// attractive than the clinic for a regular user. Numbers come from the shared pricing table.
+const CLINIC = 95;
+const up = Math.ceil;
+test("per-session math: 12-month and 1-month rates at 20 and 30 sessions a month, rounded up", () => {
+  const p12 = defaults.months[12], p1 = defaults.months[1];
+  assert.equal(p12, 529);
+  assert.equal(p1, 729);
+  assert.equal(up(p12 / 30), 18);
+  assert.equal(up(p12 / 20), 27);
+  assert.equal(up(p1 / 30), 25);
+  assert.equal(up(p1 / 20), 37);
+  assert.equal(CLINIC * 20, 1900);
+  assert.equal(CLINIC * 30, 2850);
+  assert.equal(CLINIC * 20 - p12, 1371);
+  assert.equal(CLINIC * 30 - p12, 2321);
+});
+
+test("Purebaric is cheaper than the clinic at every shown frequency and term", () => {
+  for (const m of [1, 12]) {
+    const p = defaults.months[m];
+    for (const n of [20, 30]) {
+      assert.ok(up(p / n) < CLINIC, `${m}-month at ${n} sessions: ${up(p / n)} must be under ${CLINIC}`);
+      assert.ok(p < CLINIC * n, `${m}-month total ${p} must be under clinic ${CLINIC * n}`);
+    }
+  }
+});
+
+test("page fallbacks match the pricing table, and the page script recomputes them from the live table", () => {
+  const p12 = defaults.months[12], p1 = defaults.months[1];
+  const expect = { cmpMo: p12, cmpMo2: p12, cmpPs30: up(p12 / 30), cmpPs30b: up(p12 / 30), cmpPs20: up(p12 / 20), cmpPs20b: up(p12 / 20),
+    cmpSave20: CLINIC * 20 - p12, cmpSave30: CLINIC * 30 - p12, cmpP1: p1, cmpP1Ps30: up(p1 / 30), cmpP1Ps20: up(p1 / 20) };
   for (const file of ["index.html", "pricing.html"]) {
-    assert.ok(read(file).includes('<span id="cmpAnnual">6,348</span>'), `${file} fallback year total`);
+    const html = read(file);
+    for (const [id, val] of Object.entries(expect)) {
+      const m = html.match(new RegExp('<span id="' + id + '">([^<]*)</span>'));
+      assert.ok(m, `${file} missing #${id}`);
+      assert.equal(m[1], val.toLocaleString("en-US"), `${file} #${id}`);
+    }
+    assert.ok(html.includes("function applyClinicMath()"), `${file} applyClinicMath`);
+    assert.ok(html.includes("applyClinicMath();"), `${file} calls applyClinicMath`);
   }
 });
 

@@ -198,14 +198,15 @@ input[type=range]::-moz-range-thumb{width:20px;height:20px;border-radius:50%;bac
     <div class="section-head">
       <span class="eyebrow2">The math at home</span>
       <h2>A chamber at home, or the clinic</h2>
-      <p>Salt Lake area clinics charge about $95 a session on average. That's around $1,900 for 20 sessions or $3,800 for 40. Renting a chamber from us is $729 for one month, and it stays in your home the whole time.</p>
+      <p>Unlimited use at home, on your own schedule, with no driving. At 20 to 30 sessions a month, a 12-month rental works out to about $<span id="cmpPs30">18</span> to $<span id="cmpPs20">27</span> a session. Salt Lake area clinics average about $95 a session.</p>
     </div>
     <div class="math">
       <div class="side"><div class="tag">Salt Lake Area Hyperbaric Clinics</div><div class="big">About $95</div><div class="sub">a session on average</div>
-        <ul><li>Drive to the clinic</li><li>Stick to their hours</li><li>Pay per visit, so use stays limited</li><li>About $1,900 for 20 sessions, or $3,800 for 40</li></ul></div>
-      <div class="side win"><div class="tag">Purebaric at home</div><div class="big">$729<small> a month</small></div><div class="sub">on a 1-month rental. It's $529 a month on a 12-month term.</div>
-        <ul><li>1.5 ATA chamber in your home</li><li>Use it on your own schedule</li><li>No per-session fees</li><li>A 12-month rental is $<span id="cmpAnnual">6,348</span> total, or under $9 a session</li></ul></div>
+        <ul><li>Drive to the clinic</li><li>Stick to their hours</li><li>Pay per visit</li><li>About $1,900 a month at 20 sessions, or $2,850 at 30</li></ul></div>
+      <div class="side win"><div class="tag">Purebaric at home</div><div class="big">$<span id="cmpPs30b">18</span> to $<span id="cmpPs20b">27</span><small> a session</small></div><div class="sub">at 30 or 20 sessions a month, on a 12-month rental at $<span id="cmpMo">529</span> a month</div>
+            <ul><li>Unlimited use, with no per-session fees</li><li>Use it on your own schedule</li><li>No driving: a 1.5 ATA chamber that stays in your home</li><li>$<span id="cmpMo2">529</span> a month flat, about $<span id="cmpSave20">1,371</span> to $<span id="cmpSave30">2,321</span> a month less than clinic visits at the same pace</li></ul></div>
     </div>
+    <p class="cmp-fine" style="font-size:13px;color:var(--muted);margin-top:12px">On a 1-month rental ($<span id="cmpP1">729</span>) it is about $<span id="cmpP1Ps30">25</span> to $<span id="cmpP1Ps20">37</span> a session at the same pace. Per-session figures are the monthly rate divided by 20 or 30 sessions, rounded up to the next dollar. Clinic totals use about $95 a session.</p>
   </div>
 </section>
 
@@ -355,10 +356,15 @@ function servedZip(z){z=String(z||'').trim();if(!/^\d{5}$/.test(z))return false;
 function checkZip(){var el=document.getElementById('zip'),n=document.getElementById('zipNote');var z=el.value.trim();if(!/^\d{5}$/.test(z)){n.hidden=true;return;}if(servedZip(z)){n.hidden=false;n.className='zipnote ok';n.textContent='✓ We deliver to '+z+'.';}else{n.hidden=false;n.className='zipnote warn';n.textContent=z+' is outside our delivery area. You can still request, we\'ll reach out if we can help.';}}
 fetch('/api/service-area').then(function(r){return r.json();}).then(function(j){if(j&&(j.prefixes||j.zips)){PB_AREA={prefixes:j.prefixes||[],zips:j.zips||[]};checkZip();}}).catch(function(){});
 document.getElementById('mo').addEventListener('change',function(){var mm=+this.value,rr=rate(mm);if(window.trackPurebaricEvent)trackPurebaricEvent('select_rental_plan',{chamber_id:'soft_shell_1_5_ata',rental_months:mm,monthly_rate:rr,estimated_total:rr*mm,currency:'USD'});});
+/* Clinic comparison: per-session cost at 20 and 30 sessions a month, from the live rate table (rounded UP so Purebaric is never understated). */
+function applyClinicMath(){
+  var p12=rate(12),p1=rate(1),c=Math.ceil,CL=95,v={cmpMo:p12,cmpMo2:p12,cmpPs30:c(p12/30),cmpPs30b:c(p12/30),cmpPs20:c(p12/20),cmpPs20b:c(p12/20),cmpSave20:CL*20-p12,cmpSave30:CL*30-p12,cmpP1:p1,cmpP1Ps30:c(p1/30),cmpP1Ps20:c(p1/20)};
+  for(var k in v){var e=document.getElementById(k);if(e)e.textContent=v[k].toLocaleString();}
+}
 function applyHome(){
   var p1=rate(1),p12=rate(12);
   set('homeFrom',money(p1));set('homeLow',money(p12));
-  set('cmpAnnual',(p12*12).toLocaleString());
+  applyClinicMath();
   recalc();
 }
 function applyBiz(B){
