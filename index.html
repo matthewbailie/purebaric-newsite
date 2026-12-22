@@ -286,6 +286,25 @@ input[type=range]::-moz-range-thumb{width:20px;height:20px;border-radius:50%;bac
   <script src="/pb-personalize.js" async blocking="render"></script>
   <script>/* Browsers without blocking="render": briefly hide only the hero for visitors in the personalized group (max 800ms), so it never flickers. */try{if(!('blocking' in HTMLScriptElement.prototype)&&/"g":"p"/.test(localStorage.getItem('pb_pz')||'')){var pzd=document.documentElement;pzd.classList.add('pz-wait');setTimeout(function(){pzd.classList.remove('pz-wait');},800);}}catch(e){}</script>
   <style>html.pz-wait .hero,html.pz-wait .hero-below{visibility:hidden}</style>
+<style id="mockup-variant">
+/* ===== MOCKUP variant-b-cream-bands (not live) ===== */
+/* Mockup: page background white; header and mobile menu follow the page */
+body{background:#ffffff}
+header{background:rgba(255,255,255,.92)}
+.mobile-menu{background:#ffffff}
+
+/* Variant B: alternating full-width cream bands (--cream #f7f2ea / deeper --cream2 #efe7db) */
+.col section,.reviews-band,.biz-band,.promo-band{position:relative}
+.col section::before,.reviews-band::before,.biz-band::before,.promo-band::before{content:"";position:absolute;top:0;bottom:0;left:50%;width:100vw;transform:translateX(-50%);z-index:-1}
+/* desktop: the left column is not centred (price panel sits right), so shift the band to the viewport edges:
+   wrap content is 1072px wide and centred, so the column starts at (100vw - 1072px)/2 */
+@media(min-width:821px){.col section::before{left:calc((100vw - 1072px) / -2);transform:none}}
+.col{position:relative;z-index:0}
+.col section:nth-of-type(odd)::before{background:var(--cream)}
+.promo-band::before{background:var(--cream)}
+.articles-band{background:var(--cream2)}
+/* cards stay the current near-white --card so they read on the cream bands */
+</style>
 </head><body>
 <header>
   <div class="wrap nav">
@@ -344,10 +363,10 @@ input[type=range]::-moz-range-thumb{width:20px;height:20px;border-radius:50%;bac
       <section>
         <h2>A chamber at home, or the clinic</h2><p class="lead">A session at a Salt Lake area clinic costs about $95 on average. A session at home with Purebaric works out to about $8 on a 12-month rental, and the chamber stays in your home the whole time, with no per-session fees.</p>
         <div class="math">
-          <div class="side"><div class="tag">Salt Lake Area Hyperbaric Clinics</div><div class="big">About $95</div><div class="sub">a session on average</div>
-            <ul><li>Drive to the clinic</li><li>Stick to their hours</li><li>Pay per visit</li><li>About $1,900 for 20 sessions, or $3,800 for 40</li></ul></div>
           <div class="side win"><div class="tag">Purebaric at home</div><div class="big">About $8<small style="font-size:14px;color:var(--muted);font-weight:500"> a session</small></div><div class="sub">on a 12-month home rental at $529 a month</div>
             <ul><li>1.5 ATA chamber in your home</li><li>Use it on your own schedule</li><li>No per-session fees</li><li>12-month rental: $<span id="cmpAnnual">6,348</span> total</li></ul></div>
+          <div class="side"><div class="tag">Salt Lake Area Hyperbaric Clinics</div><div class="big">About $95</div><div class="sub">a session on average</div>
+            <ul><li>Drive to the clinic</li><li>Stick to their hours</li><li>Pay per visit</li><li>About $1,900 for 20 sessions, or $3,800 for 40</li></ul></div>
         </div>
       </section>
 
