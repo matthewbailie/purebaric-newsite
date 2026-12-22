@@ -15,6 +15,7 @@ const LEAD =
 const LEAD_HOME =
   "A session at a Salt Lake area clinic costs about $95 on average. A session at home with Purebaric works out to about $8 on a 12-month rental, and the chamber stays in your home the whole time, with no per-session fees.";
 const HEADING = "A chamber at home, or the clinic";
+const HEADING_HOME = "A chamber at home";
 const LABEL = "Salt Lake Area Hyperbaric Clinics";
 const SUB_CLINIC = "a session on average";
 const LI_CLINIC = "About $1,900 for 20 sessions, or $3,800 for 40";
@@ -25,7 +26,7 @@ const LI_ANNUAL = 'A 12-month rental is $<span id="cmpAnnual">6,348</span> total
 
 // [file, id, exact new string]
 const NEW = [
-  ["index.html", "row 1", `<h2>${HEADING}</h2>`],
+  ["index.html", "row 1", `<h2>${HEADING_HOME}</h2>`],
   ["index.html", "row 2", `<p class="lead">${LEAD_HOME}</p>`],
   ["index.html", "row 3", `<div class="tag">${LABEL}</div>`],
   ["index.html", "row 4", '<div class="big">About $95</div>'],
@@ -162,7 +163,7 @@ test("no clinic names appear in any served file", () => {
 
 test("no links inside the clinic comparison blocks on / and /pricing", () => {
   const index = read("index.html");
-  const iStart = index.indexOf(`<h2>${HEADING}</h2>`);
+  const iStart = index.indexOf(`<h2>${HEADING_HOME}</h2>`);
   const iEnd = index.indexOf("</section>", iStart);
   const pricing = read("pricing.html");
   const pStart = pricing.indexOf(`<h2>${HEADING}</h2>`);
